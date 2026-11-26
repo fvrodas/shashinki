@@ -27,7 +27,8 @@ Update this section when a milestone lands. The task list per milestone is in [`
 
 - **M1 `ptp-core`: done** (merged into `main`). Codecs, Session, Exposure, capture, intervalometer and FakeCamera; all 48 JVM tests from plan §10.1 are green.
 - **M2 `ptp-android`: done** (merged into `main`). USB transport, interrupt events, discovery, permission and connector; 17 JVM tests. Hardware steps still pending.
-- M3 app: next.
+- **M3 app Connect/Shoot: done** (merged into `main`). Repository, Connect and Shoot screens, demo mode, error copy; 28 app tests.
+- M4 intervalometer service: next.
 
 ## Sources of truth
 
@@ -89,19 +90,16 @@ If the Go code and the plan disagree, the plan's ✅ facts win, then the Go code
 ./gradlew :ptp-android:lintDebug
 ```
 
-Once the app exists:
-
 ```sh
-./gradlew :app:testDebugUnitTest
-./gradlew :app:connectedDebugAndroidTest   # needs a device or emulator
-./gradlew lint
-./gradlew :app:installDebug
+./gradlew :app:testDebugUnitTest          # JVM + Robolectric (SDK 34) tests
+./gradlew :app:lintDebug
+./gradlew :app:installDebug               # then "Try the demo camera" on an emulator (AVD Pixel_6a)
 ```
 
 Toolchain: Gradle 9.9.2 (wrapper), AGP 9.5.3 (built-in Kotlin, so no `kotlin-android` plugin), Kotlin 2.4.21, JDK 17 toolchain, coroutines 1.11.0, JUnit 6, Turbine.
 Versions live in `gradle/libs.versions.toml`; use the latest stable releases when adding or upgrading.
 `ptp-core` builds with `explicitApi()`: every public declaration needs an explicit visibility (and KDoc).
-For the Android modules: `compileSdk`/`targetSdk` = 37; **`minSdk` = 26** (`UsbDeviceConnection.requestWait(timeout)`).
+For the Android modules: `compileSdk` 37.2 (`release(37) { minorApiLevel = 2 }`), `targetSdk` 37; **`minSdk` = 26** (`UsbDeviceConnection.requestWait(timeout)`).
 
 Before saying a task is done, run the tests for the modules you touched and report the result.
 If you couldn't run them (e.g. no device for instrumented tests), say so.
@@ -109,7 +107,7 @@ If you couldn't run them (e.g. no device for instrumented tests), say so.
 ## Code conventions
 
 - Kotlin, official code style. Coroutines and `Flow` for async; no RxJava, no callbacks in public APIs.
-- App: Jetpack Compose + Material 3, Hilt, Navigation Compose, `StateFlow`-backed ViewModels.
+- App: Jetpack Compose + Material 3, Hilt (KSP), `StateFlow`-backed ViewModels, stateless screens (`state` + callbacks). Screen choice follows `CameraState` (no Navigation library, D20).
 - Package root: `dev.shashinki` (`dev.shashinki.ptp`, `dev.shashinki.ptp.nikon`, `dev.shashinki.ptp.android`, `dev.shashinki.app`). See `ARCHITECTURE.md` §2.
 - Name PTP constants after the spec (`OC_INITIATE_CAPTURE = 0x100E`) and write codes in hex.
 - Public APIs in `ptp-core` and `ptp-android` get KDoc. Comments explain *why* (quirks, verified behaviour), not *what*.

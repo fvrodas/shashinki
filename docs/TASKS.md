@@ -29,17 +29,18 @@ per milestone as **manual** checks.
 - [ ] Manual: hardware steps 1–4 from a debug build (pending: needs the D70; covered via the M3 UI)
 - Note: `AndroidUsbIo`, permission and connector are not unit-tested (they need real USB); the hardware steps cover them
 
-## M3 — App: Connect and Shoot (branch `m3-app`)
+## M3 — App: Connect and Shoot (branch `m3-app`) ✅
 
-- [ ] M3.1 `app` module: Compose + Material 3 theme, Hilt, `MainActivity`, USB attach intent filter
-- [ ] M3.2 `CameraRepository` + `CameraState`, demo mode with `FakeCamera` (unit-tested)
-- [ ] M3.3 Connect screen + ViewModel: plug-in hint, permission, connecting, Mass Storage, error + retry, demo button
-- [ ] M3.4 Shoot screen exposure card: mode chip, battery, ± rows, value picker, locks, aperture-ring hint
-- [ ] M3.5 Capture button with busy state, result snackbar, "saved on the card" note
-- [ ] M3.6 Error → message mapping in `strings.xml` (plan §9.3)
-- [ ] M3.7 Compose UI tests with the fake camera (Robolectric)
-- [ ] M3.8 Docs update for M3
-- [ ] Manual: hardware steps 1–4 through the real UI
+- [x] M3.1 `app` module: Compose + Material 3 theme, Hilt, `MainActivity`, USB attach intent filter
+- [x] M3.2 `CameraRepository` + `CameraState`, demo mode with `FakeCamera` (unit-tested)
+- [x] M3.3 Connect screen + ViewModel: plug-in hint, permission, connecting, Mass Storage, error + retry, demo button
+- [x] M3.4 Shoot screen exposure card: mode chip, battery, ± rows, value picker, locks, aperture-ring hint
+- [x] M3.5 Capture button with busy state, result snackbar, "saved on the card" note
+- [x] M3.6 Error → message mapping in `strings.xml` (plan §9.3)
+- [x] M3.7 Compose UI tests with the fake camera (Robolectric)
+- [x] M3.8 Docs update for M3
+- [ ] Manual: hardware steps 1–4 through the real UI (pending: needs the D70)
+- Verified on the Pixel 6a emulator with the demo camera: connect, ISO ± coalescing, capture snackbar
 
 ## M4 — Intervalometer service (branch `m4-interval`)
 

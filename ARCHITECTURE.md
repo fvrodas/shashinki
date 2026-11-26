@@ -4,7 +4,7 @@ This document describes how Shashinki is structured and why.
 The behaviour spec, protocol reference and test plan are in [`ANDROID_PORT_PLAN.md`](ANDROID_PORT_PLAN.md); this file doesn't repeat them.
 Agent rules are in [`AGENTS.md`](AGENTS.md).
 
-Status: **`ptp-core` (M1) and `ptp-android` (M2) implemented**; `app` is still design only. Keep this file in sync with the code as modules land.
+Status: **`ptp-core` (M1), `ptp-android` (M2) and the app's Connect/Shoot screens (M3) implemented**; the intervalometer service (M4) is next. Keep this file in sync with the code as modules land.
 
 ---
 
@@ -112,6 +112,23 @@ Tests (48, JVM) are in `ptp-core/src/test/kotlin/dev/shashinki/ptp/{CodecTest,Se
 `UsbPtpTransport` only talks to `UsbIo`, so its framing is unit-tested on the JVM (17 tests) with a scripted pipe and a
 packet-level bridge to `FakeCamera` (`src/test/…/SimulatedUsb.kt`) that also runs full `NikonCamera` sessions, including
 capture confirmed through split interrupt packets. `AndroidUsbIo`, permission and the connector need a device.
+
+### 2.4 `app` source files (`dev.shashinki.app`)
+
+| Path | Contents |
+|---|---|
+| `ShashinkiApp.kt`, `MainActivity.kt` | Hilt application; single activity (`singleTop`, USB attach intent → `refreshDevices()`) |
+| `di/AppModule.kt` | `@ApplicationScope` scope, `CameraConnector`, `MonotonicClock` (= `AndroidClock`), `NikonCamera.Config`; binds `CameraLink` |
+| `data/CameraLink.kt` | `AttachedCamera`, `CameraLink` seam, `UsbCameraLink` over `CameraConnector` (D19) |
+| `data/CameraState.kt`, `data/CameraRepository.kt` | Connection state machine and the single owner of `NikonCamera` |
+| `ui/AppRoot.kt` | State-driven screen choice, snackbar wiring |
+| `ui/connect/*` | `ConnectScreen` + `ConnectViewModel` |
+| `ui/shoot/*` | `ShootScreen`, `ExposureCard` (rows, picker, locks, hint), `CaptureCard`, `ShootViewModel` |
+| `ui/UiText.kt`, `ui/ErrorMessages.kt` | Typed resource text; error and lock → message mapping |
+| `ui/theme/Theme.kt` | Material 3 with dynamic color and an amber fallback palette |
+
+Tests (28): repository and ViewModel tests on the JVM with `FakeCameraLink` (real `NikonCamera` + `FakeCamera`, real time),
+error-mapping tests, and Robolectric Compose tests of the stateless screens.
 
 ---
 
@@ -221,19 +238,36 @@ emit Finished(summary)
 ### 5.5 App state
 
 ```
-UsbManager broadcasts ─► CameraConnector ─► CameraRepository (@Singleton)
-                                              ├─ StateFlow<CameraState>
-                                              │    Disconnected | NeedsPermission | Connecting
-                                              │    | Connected(info, exposure, busy) | Error(kind, message)
-                                              └─ StateFlow<IntervalProgress>
-                                                       ▲ published by IntervalService
-ShootViewModel / ConnectViewModel ◄── collect ── CameraRepository
-IntervalService (foreground, connectedDevice, partial wake lock) ── collects runInterval()
+UsbManager broadcasts ─► CameraConnector ─► UsbCameraLink (CameraLink) ─► CameraRepository (@Singleton)
+                                                                            ├─ StateFlow<CameraState>
+                                                                            │    NoCamera | NeedsPermission(camera, denied)
+                                                                            │    | Available(camera) | MassStorage(camera)
+                                                                            │    | Connecting(name) | Connected(info, exposure, busy)
+                                                                            │    | Failed(error, camera)
+                                                                            └─ StateFlow<IntervalProgress>   (M4)
+                                                                                     ▲ published by IntervalService
+ConnectViewModel / ShootViewModel ◄── collect ── CameraRepository
+IntervalService (foreground, connectedDevice, partial wake lock) ── collects runInterval()   (M4)
 ```
 
 - `CameraRepository` is the **only** holder of the `NikonCamera`. ViewModels and the service go through it.
-- `IntervalService` owns the run's lifetime. The UI only observes `IntervalProgress`, so it can be destroyed and reattach later.
-- On `ACTION_USB_DEVICE_DETACHED`: cancel the run, close the camera, set `Disconnected`. Any in-flight `bulkTransfer` returns −1, which becomes a fatal `PtpTransportException`.
+- It connects **automatically** when a PTP camera with permission appears; without permission it shows `NeedsPermission`;
+  after a manual disconnect it shows `Available` instead of reconnecting. A `Failed` state for a device stays until `retry()`.
+- `guard {}` wraps camera calls: a `PtpTransportException`/`PtpProtocolException` closes the camera and sets `Failed`;
+  other errors (capture, exposure) are rethrown for the screen to show.
+- The camera is **closed before** the next state is published, so `NoCamera` means the interface is released.
+- `DevicePropChanged` events (e.g. the mode dial turned) trigger a debounced exposure re-read.
+- **Demo mode** opens `FakeCamera` through the real `NikonCamera`, so the whole stack above the transport runs unchanged.
+- `IntervalService` owns the run's lifetime (M4). The UI only observes `IntervalProgress`, so it can be destroyed and reattach later.
+- On `ACTION_USB_DEVICE_DETACHED`: close the camera and set `NoCamera` (M4: also stop the run). Any in-flight `bulkTransfer` returns −1, which becomes a fatal `PtpTransportException`.
+
+### 5.6 App UI
+
+- `AppRoot` picks the screen from `CameraState`: `ShootScreen` while `Connected`, `ConnectScreen` otherwise (D20).
+- Screens are **stateless** composables (`state` + callbacks); `…Route`/`AppRoot` wire them to Hilt ViewModels.
+- `ShootViewModel` keeps **pending** values for ± taps and applies them after 400 ms of quiet (picker selections apply at once);
+  every change is followed by a full exposure re-read. A refused aperture change turns on the lens-ring hint.
+- Errors and locks become `UiText` (`describeError`, `describeLock`) and are resolved from `strings.xml` (plan §9.3).
 
 ---
 
@@ -308,6 +342,10 @@ It implements `Transport` + `EventSource` and emulates a D70 at the container le
 | D15 | `ptp-core` uses `explicitApi()` and JDK 17 toolchain | Public library: every public declaration is deliberate | — |
 | D17 | `UsbIo` seam between `UsbPtpTransport` and the Android USB API | Framing (chunks, ZLPs, reassembly, split events) is the risky part and is now tested on the JVM, without Robolectric | Robolectric shadows for `UsbDeviceConnection` (incomplete); testing only on hardware |
 | D18 | Timeouts and I/O errors are both `PtpTransportException` on Android | `bulkTransfer` returns −1 for both, so they can't be told apart | Guessing from elapsed time |
+| D19 | `CameraLink` interface between `CameraRepository` and `CameraConnector` | `NikonUsbDevice` wraps `UsbDevice`, which can't be built on the JVM; the seam makes the repository fully testable with `FakeCamera` | Robolectric `ShadowUsbManager` |
+| D20 | Screen choice driven by `CameraState`, no Navigation library | Two screens whose visibility *is* the connection state; a back stack would let users navigate to a Shoot screen without a camera | Navigation Compose (plan §3.1) — revisit if Settings (M5) needs a back stack |
+| D21 | Robolectric runs on SDK 34 | Robolectric's SDK 35+ sandboxes need Java 21 and the toolchain is JDK 17 | Moving the whole build to JDK 21 |
+| D22 | `compileSdk` 37.2 (`release(37) { minorApiLevel = 2 }`) | Compose 1.13 requires compiling against 37.1+ | — |
 | D16 | `FakeCamera` emulates exposure and capture only (no tone-curve ops) and also refuses ISO changes in scene modes | Curves are out of scope for v1; matches the plan's lock table | Porting the Go fake's curve emulation now |
 
 Add new decisions at the end. Don't rewrite old ones; mark them "superseded by D*n*".
