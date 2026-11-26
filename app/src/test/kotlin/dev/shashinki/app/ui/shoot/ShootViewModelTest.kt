@@ -54,7 +54,19 @@ class ShootViewModelTest {
         scope.cancel()
         vm.viewModelScope.cancel()
         runBlocking { kotlinx.coroutines.withContext(main) {} } // drain work queued on the main thread
-        Dispatchers.resetMain()
+        // Cancelled coroutines may still be resolving Dispatchers.Main for a moment; resetMain refuses
+        // to swap it concurrently, so retry briefly instead of failing the test.
+        var reset = false
+        repeat(50) {
+            if (!reset) {
+                try {
+                    Dispatchers.resetMain()
+                    reset = true
+                } catch (_: IllegalStateException) {
+                    Thread.sleep(20)
+                }
+            }
+        }
         main.close()
     }
 
