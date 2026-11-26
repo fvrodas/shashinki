@@ -41,6 +41,26 @@
     <string name="capture_confirmed">Photo taken · confirmed</string>
     <string name="capture_unconfirmed">Photo probably taken · no confirmation from the camera</string>
 
+    <!-- Interval notifications -->
+    <string name="channel_interval">Intervalometer</string>
+    <string name="channel_interval_done">Intervalometer finished</string>
+    <string name="notif_shot_of">Shot %1$d of %2$d</string>
+    <string name="notif_next_shot">Next shot</string>
+    <string name="notif_battery">Camera battery %1$d%%</string>
+    <string name="notif_battery_low">Camera battery low (%1$d%%)</string>
+    <plurals name="notif_failed">
+        <item quantity="one">%1$d failed</item>
+        <item quantity="other">%1$d failed</item>
+    </plurals>
+    <string name="notif_done">Interval finished</string>
+    <string name="notif_done_stopped">Interval stopped</string>
+    <string name="notif_done_error">Interval stopped early</string>
+    <plurals name="notif_summary">
+        <item quantity="one">%1$d photo taken, %2$d failed</item>
+        <item quantity="other">%1$d photos taken, %2$d failed</item>
+    </plurals>
+    <string name="interval_stop">Stop</string>
+
     <!-- Errors (plan §9.3) -->
     <string name="error_generic">Something went wrong (%1$s)</string>
     <string name="error_store_full">Memory card is full</string>
