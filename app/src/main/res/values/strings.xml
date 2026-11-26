@@ -1,4 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Shashinki</string>
+    <string name="retry">Try again</string>
+
+    <!-- Connect screen -->
+    <string name="connect_plug_in_title">Plug in the camera</string>
+    <string name="connect_plug_in_body">Connect the camera with a USB OTG cable and turn it on. On the camera, set Setup menu → USB → PTP.</string>
+    <string name="connect_permission_title">Allow access to the %1$s</string>
+    <string name="connect_permission_body">Shashinki needs USB access to control the camera.</string>
+    <string name="connect_permission_denied">Access was denied. Tap the button to ask again.</string>
+    <string name="connect_permission_button">Allow USB access</string>
+    <string name="connect_available_title">%1$s is ready</string>
+    <string name="connect_button">Connect</string>
+    <string name="connect_mass_storage_title">The camera is in Mass Storage mode</string>
+    <string name="connect_mass_storage_body">Set the camera\'s USB option to PTP (Setup menu → USB), then reconnect the cable.</string>
+    <string name="connect_connecting">Connecting to the %1$s…</string>
+    <string name="connect_failed_title">Couldn\'t connect</string>
+    <string name="connect_demo">Try the demo camera</string>
+
+    <!-- Errors -->
+    <string name="error_generic">Something went wrong (%1$s)</string>
 </resources>

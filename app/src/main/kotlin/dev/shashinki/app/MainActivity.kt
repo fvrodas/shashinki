@@ -1,30 +1,36 @@
 package dev.shashinki.app
 
+import android.content.Intent
+import android.hardware.usb.UsbManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import dagger.hilt.android.AndroidEntryPoint
+import dev.shashinki.app.data.CameraRepository
+import dev.shashinki.app.ui.AppRoot
 import dev.shashinki.app.ui.theme.ShashinkiTheme
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    @Inject
+    lateinit var repository: CameraRepository
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        if (intent?.action == UsbManager.ACTION_USB_DEVICE_ATTACHED) repository.refreshDevices()
         setContent {
             ShashinkiTheme {
-                Surface(Modifier.fillMaxSize()) {
-                    Box(contentAlignment = Alignment.Center) { Text(stringResource(R.string.app_name)) }
-                }
+                AppRoot()
             }
         }
+    }
+
+    // singleTop: plugging the camera in while the app is open lands here.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == UsbManager.ACTION_USB_DEVICE_ATTACHED) repository.refreshDevices()
     }
 }

@@ -68,6 +68,9 @@ class CameraRepository @Inject constructor(
         onDevicesChanged(link.attached.value)
     }
 
+    /** Re-reads attached devices, e.g. when an attach intent reaches the running activity. */
+    fun refreshDevices() = link.refresh()
+
     /** Opens an emulated D70. */
     suspend fun connectDemo() = lock.withLock {
         if (camera != null) return@withLock
