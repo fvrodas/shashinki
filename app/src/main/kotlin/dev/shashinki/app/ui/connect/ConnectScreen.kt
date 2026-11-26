@@ -69,6 +69,11 @@ fun ConnectScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 when (state) {
+                    CameraState.Lost -> Message(
+                        icon = Icons.Filled.Warning,
+                        title = stringResource(R.string.error_disconnected),
+                        body = stringResource(R.string.connect_lost_body),
+                    )
                     CameraState.NoCamera -> Message(
                         icon = Icons.Filled.Info,
                         title = stringResource(R.string.connect_plug_in_title),

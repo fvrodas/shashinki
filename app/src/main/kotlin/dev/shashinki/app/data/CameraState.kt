@@ -9,6 +9,9 @@ sealed interface CameraState {
     /** Nothing plugged in. */
     data object NoCamera : CameraState
 
+    /** The connected camera was unplugged (or switched off). Reconnects when it comes back. */
+    data object Lost : CameraState
+
     /** A camera is attached but the user hasn't granted USB access yet. */
     data class NeedsPermission(val camera: AttachedCamera, val denied: Boolean = false) : CameraState
 

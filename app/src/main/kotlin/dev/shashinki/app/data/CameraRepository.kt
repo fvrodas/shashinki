@@ -49,7 +49,7 @@ class CameraRepository @Inject constructor(
     init {
         scope.launch { link.attached.collect { onDevicesChanged(it) } }
         scope.launch {
-            link.detached.collect { key -> if (key == current?.key) closeCamera(CameraState.NoCamera) }
+            link.detached.collect { key -> if (key == current?.key) closeCamera(CameraState.Lost) }
         }
     }
 
@@ -143,7 +143,7 @@ class CameraRepository @Inject constructor(
             if (camera != null || now is CameraState.Connecting) {
                 // The connected device vanished without a detach broadcast.
                 val cur = current
-                if (cur != null && devices.none { it.key == cur.key }) closeLocked(CameraState.NoCamera)
+                if (cur != null && devices.none { it.key == cur.key }) closeLocked(CameraState.Lost)
                 return@withLock null
             }
             // After a failure, stay on the error for that device until retry() clears it.
@@ -154,7 +154,8 @@ class CameraRepository @Inject constructor(
             val mass = devices.firstOrNull { it.mode == UsbMode.MASS_STORAGE }
             when {
                 ptp == null && mass != null -> null.also { _state.value = CameraState.MassStorage(mass) }
-                ptp == null -> null.also { _state.value = CameraState.NoCamera }
+                // Keep showing "disconnected" until something is plugged in again.
+                ptp == null -> null.also { if (now !is CameraState.Lost) _state.value = CameraState.NoCamera }
                 !link.hasPermission(ptp) -> null.also { _state.value = CameraState.NeedsPermission(ptp) }
                 autoConnect -> ptp
                 else -> null.also { _state.value = CameraState.Available(ptp) }

@@ -74,6 +74,7 @@ class IntervalController @Inject constructor(
         check(!isRunning) { "an interval is already running" }
         val stop = IntervalStopper()
         stopper = stop
+        shots = 0
         _progress.value = IntervalProgress(running = true, plan = plan, current = 1)
         var disconnected = false
         val watcher = launch {
@@ -83,7 +84,7 @@ class IntervalController @Inject constructor(
         }
         var summary = IntervalSummary()
         try {
-            runInterval(plan, clock, stop) { repository.capture() }.collect { event ->
+            runInterval(plan, clock, stop) { shoot() }.collect { event ->
                 when (event) {
                     is IntervalEvent.Waiting -> _progress.update { it.copy(current = event.n, nextAtMs = event.nextAtMs) }
                     is IntervalEvent.Shot -> _progress.update { p ->
@@ -116,6 +117,24 @@ class IntervalController @Inject constructor(
         }
     }
 
+    private var shots = 0
+
+    /**
+     * One shot. Every [REFRESH_EVERY] shots the exposure (and with it the camera battery) is re-read,
+     * which also keeps the camera's USB session active during long, sparse runs.
+     */
+    private suspend fun shoot() = repository.capture().also {
+        if (++shots % REFRESH_EVERY == 0) {
+            try {
+                repository.refreshExposure()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // A stale battery reading is not worth failing a shot over.
+            }
+        }
+    }
+
     /** Requests a graceful stop: a shot in flight finishes and counts. */
     fun stop() {
         stopper?.stop()
@@ -123,5 +142,6 @@ class IntervalController @Inject constructor(
 
     private companion object {
         const val LOG_SIZE = 20
+        const val REFRESH_EVERY = 10
     }
 }

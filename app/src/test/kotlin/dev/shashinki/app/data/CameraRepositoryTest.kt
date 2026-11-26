@@ -73,8 +73,11 @@ class CameraRepositoryTest {
         val repo = repository()
         repo.awaitExposure()
         link.unplug()
-        repo.await<CameraState.NoCamera>()
+        repo.await<CameraState.Lost>()
         assertTrue(fake.closed)
+        // Plugging it back in reconnects.
+        link.plug()
+        repo.awaitExposure()
     }
 
     @Test

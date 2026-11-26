@@ -66,7 +66,13 @@ fun ExposureCard(
                 if (exposure != null) {
                     AssistChip(onClick = {}, label = { Text(exposure.modeText) }, modifier = Modifier.testTag("mode"))
                     exposure.battery?.let {
-                        Text(stringResource(R.string.battery_percent, it), style = MaterialTheme.typography.labelLarge)
+                        val low = it < LOW_BATTERY
+                        Text(
+                            stringResource(if (low) R.string.battery_low else R.string.battery_percent, it),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (low) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.testTag("battery"),
+                        )
                     }
                 }
             }
@@ -185,3 +191,6 @@ private fun ValuePicker(setting: Setting, selected: Long, onPick: (Long) -> Unit
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) } },
     )
 }
+
+/** Below this camera battery percentage the UI warns (long timelapses drain it). */
+internal const val LOW_BATTERY = 20
