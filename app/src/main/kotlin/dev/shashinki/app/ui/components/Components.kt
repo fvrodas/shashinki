@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -67,6 +68,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -87,10 +89,12 @@ fun Meta(
     modifier: Modifier = Modifier,
     color: Color = Shashinki.colors.muted,
     maxLines: Int = 1,
+    textAlign: TextAlign? = null,
 ) {
     Text(
         text.uppercase(),
         style = Shashinki.type.meta,
+        textAlign = textAlign,
         color = color,
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
@@ -192,6 +196,21 @@ fun StepButton(
     }
 }
 
+/** An underlined text link, as for "Edit" in the interval summary. */
+@Composable
+fun LinkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        style = Shashinki.type.sm.copy(textDecoration = TextDecoration.Underline),
+        maxLines = 1,
+        modifier = modifier
+            .heightIn(min = 44.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .wrapContentHeight(Alignment.CenterVertically)
+            .padding(horizontal = 4.dp),
+    )
+}
+
 /** A key / value line, as in the design's summary tables. */
 @Composable
 fun SummaryRow(key: String, modifier: Modifier = Modifier, value: @Composable () -> Unit) {
@@ -200,7 +219,13 @@ fun SummaryRow(key: String, modifier: Modifier = Modifier, value: @Composable ()
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text(key.uppercase(), style = Shashinki.type.sm.copy(letterSpacing = 0.04.em), color = Shashinki.colors.muted, modifier = Modifier.weight(1f))
+        Text(
+            key.uppercase(),
+            style = Shashinki.type.sm.copy(letterSpacing = 0.04.em),
+            color = Shashinki.colors.muted,
+            maxLines = 1,
+            modifier = Modifier.weight(1f),
+        )
         value()
     }
 }
@@ -294,7 +319,8 @@ fun Sheet(
     content: @Composable ColumnScope.(close: () -> Unit) -> Unit,
 ) {
     val c = Shashinki.colors
-    val visible = remember { MutableTransitionState(false) }.apply { targetState = true }
+    // Starts hidden and animates in once; close() animates out.
+    val visible = remember { MutableTransitionState(false).apply { targetState = true } }
     val close = { visible.targetState = false }
     LaunchedEffect(visible.isIdle, visible.currentState) {
         if (visible.isIdle && !visible.currentState && !visible.targetState) onDismiss()
@@ -332,7 +358,7 @@ fun Sheet(
                         .background(c.surface)
                         .then(if (side) Modifier.border(1.dp, c.ruleStrong) else Modifier.topRule(c.ruleStrong))
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.End + WindowInsetsSides.Top))
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(if (side) WindowInsetsSides.Vertical + WindowInsetsSides.End else WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
                         .padding(horizontal = if (side) 24.dp else 16.dp, vertical = 16.dp),
                     verticalArrangement = if (side) Arrangement.Center else Arrangement.Top,
                 ) {

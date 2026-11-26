@@ -42,8 +42,8 @@ data class ShootUiState(
     val apertureHint: Boolean = false,
     /** An interval run is active: single shots are blocked. */
     val intervalRunning: Boolean = false,
-    /** Shot number being waited for or taken in the run, and the run's length. */
-    val intervalShot: Int = 0,
+    /** Shots finished (taken or failed) in the run, and the run's length. */
+    val intervalDone: Int = 0,
     val intervalCount: Int = 0,
     /** This session's shots, newest first. */
     val journal: List<JournalEntry> = emptyList(),
@@ -80,7 +80,7 @@ class ShootViewModel @Inject constructor(
                 capturing = connected?.busy == true,
                 apertureHint = hint,
                 intervalRunning = run.running,
-                intervalShot = run.current,
+                intervalDone = run.taken + run.failed,
                 intervalCount = run.count,
                 journal = shots,
             )

@@ -1,6 +1,8 @@
 package dev.shashinki.app.ui.theme
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -117,7 +119,14 @@ fun ShashinkiTheme(content: @Composable () -> Unit) {
         extraSmall = SquareShape, small = SquareShape, medium = SquareShape,
         large = SquareShape, extraLarge = SquareShape,
     )
-    CompositionLocalProvider(LocalColors provides c, LocalType provides t) {
-        MaterialTheme(colorScheme = scheme, typography = typography, shapes = shapes, content = content)
+    MaterialTheme(colorScheme = scheme, typography = typography, shapes = shapes) {
+        // Text outside a Surface takes LocalContentColor; default it to the foreground.
+        CompositionLocalProvider(
+            LocalColors provides c,
+            LocalType provides t,
+            LocalContentColor provides c.fg,
+            LocalTextStyle provides t.md,
+            content = content,
+        )
     }
 }

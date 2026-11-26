@@ -168,7 +168,7 @@ class ShootScreenTest {
 
     @Test
     fun ejectAsksFirstWhileAnIntervalRuns() {
-        show(ShootUiState(info, exposure(), intervalRunning = true, intervalShot = 3, intervalCount = 10))
+        show(ShootUiState(info, exposure(), intervalRunning = true, intervalDone = 3, intervalCount = 10))
         rule.onNodeWithTag("eject").performClick()
         assertEquals(emptyList<String>(), calls)
         rule.onNodeWithText(context.getString(R.string.disconnect_confirm_body, 3, 10)).assertIsDisplayed()

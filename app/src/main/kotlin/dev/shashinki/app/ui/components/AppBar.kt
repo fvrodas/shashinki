@@ -43,13 +43,15 @@ import dev.shashinki.app.ui.theme.Shashinki
 fun AppBar(
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    /** Which window edges to pad for; beside a side rail, the start edge is already handled. */
+    insetSides: WindowInsetsSides = WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
     actions: @Composable RowScope.() -> Unit = {},
     status: @Composable RowScope.() -> Unit,
 ) {
     Column(
         modifier
             .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(insetSides)),
     ) {
         if (compact) {
             Row(

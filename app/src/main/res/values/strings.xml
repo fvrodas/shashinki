@@ -119,6 +119,7 @@
     <string name="interval_frames">Frames</string>
     <string name="interval_progress">%1$03d / %2$03d</string>
     <string name="interval_remaining">Remaining</string>
+    <string name="interval_every_short">Every</string>
     <string name="interval_failed">Failed</string>
     <string name="interval_run_note">Keep the camera connected. Photos are written to the camera\'s card; the run continues with the screen off.</string>
     <string name="interval_recent">Recent</string>

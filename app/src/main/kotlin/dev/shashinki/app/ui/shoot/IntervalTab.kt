@@ -19,7 +19,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -38,6 +37,7 @@ import dev.shashinki.app.data.ShotStatus
 import dev.shashinki.app.ui.components.BigField
 import dev.shashinki.app.ui.components.ButtonStyle
 import dev.shashinki.app.ui.components.InstrumentButton
+import dev.shashinki.app.ui.components.LinkButton
 import dev.shashinki.app.ui.components.Meta
 import dev.shashinki.app.ui.components.SectionHead
 import dev.shashinki.app.ui.components.Sheet
@@ -127,12 +127,12 @@ fun IntervalTab(
 @Composable
 private fun TwoColumns(wide: Boolean, first: @Composable ColumnScope.() -> Unit, second: @Composable ColumnScope.() -> Unit) {
     if (wide) {
-        Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(24.dp), content = first)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(24.dp), content = second)
         }
     } else {
-        Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+        Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
             first()
             second()
         }
@@ -207,10 +207,9 @@ private fun Plan(state: IntervalUiState, exposure: String?, onStart: () -> Unit,
     Summary {
         SummaryRow(stringResource(R.string.interval_total_label), state.total?.let(::formatClock) ?: "--:--")
         SummaryRow(stringResource(R.string.interval_exposure_label)) {
-            InstrumentButton(
+            LinkButton(
                 listOfNotNull(exposure, stringResource(R.string.interval_edit_exposure)).joinToString("  "),
                 { goTo(ShootTab.CONTROL) },
-                style = ButtonStyle.Ghost,
             )
         }
     }
@@ -281,7 +280,7 @@ private fun Running(progress: IntervalProgress, nowMs: Long, onStop: () -> Unit)
     val remaining = untilNext + (plan?.every ?: Duration.ZERO) * (progress.count - progress.current).coerceAtLeast(0)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Stat(stringResource(R.string.interval_remaining), formatClock(remaining), Modifier.weight(1f))
-        Stat(stringResource(R.string.interval_every), plan?.every?.let(::formatClock) ?: "-", Modifier.weight(1f))
+        Stat(stringResource(R.string.interval_every_short), plan?.every?.let(::formatClock) ?: "-", Modifier.weight(1f))
         Stat(
             stringResource(R.string.interval_failed),
             "${progress.failed}",
@@ -383,11 +382,6 @@ private fun Done(progress: IntervalProgress, summary: IntervalSummary) {
                 )
             }
         }
-        Text(
-            pluralStringResource(R.plurals.notif_summary, summary.taken, summary.taken, summary.failed),
-            style = Shashinki.type.sm,
-            color = c.muted,
-        )
     }
 }
 

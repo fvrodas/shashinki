@@ -266,7 +266,7 @@ private fun CaptureSection(state: ShootUiState, onCapture: () -> Unit, modifier:
             verticalArrangement = Arrangement.Center,
         ) {
             Text(title.uppercase(), style = Shashinki.type.lg.copy(letterSpacing = 0.18.em), color = fg)
-            Meta(sub, color = if (filled) c.onAccent else if (enabled) c.muted else c.dim, maxLines = 2)
+            Meta(sub, color = if (filled) c.onAccent else if (enabled) c.muted else c.dim, maxLines = 2, textAlign = TextAlign.Center)
         }
         LastShot(state.journal.firstOrNull())
         Text(stringResource(R.string.capture_note), style = Shashinki.type.sm, color = c.muted)

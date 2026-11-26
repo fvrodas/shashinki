@@ -111,7 +111,7 @@ fun ShootScreen(
     if (confirmEject) {
         Sheet(onDismiss = { confirmEject = false }, title = stringResource(R.string.disconnect_confirm_title)) { close ->
             Text(
-                stringResource(R.string.disconnect_confirm_body, state.intervalShot, state.intervalCount),
+                stringResource(R.string.disconnect_confirm_body, state.intervalDone, state.intervalCount),
                 style = Shashinki.type.md,
                 color = Shashinki.colors.muted,
                 modifier = Modifier.padding(bottom = 24.dp),
@@ -175,6 +175,7 @@ private fun Header(state: ShootUiState, compact: Boolean, onSettings: () -> Unit
     val ejectDescription = stringResource(R.string.disconnect_description)
     AppBar(
         compact = compact,
+        insetSides = if (compact) WindowInsetsSides.Top + WindowInsetsSides.End else WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
         actions = {
             IconKey(R.drawable.px_sliders, stringResource(R.string.settings), onSettings)
             InstrumentButton(
@@ -189,7 +190,7 @@ private fun Header(state: ShootUiState, compact: Boolean, onSettings: () -> Unit
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             LiveDot(recording = state.intervalRunning)
             if (state.intervalRunning) {
-                Meta(stringResource(R.string.status_rec, state.intervalShot, state.intervalCount), color = c.accent, modifier = Modifier.testTag("status"))
+                Meta(stringResource(R.string.status_rec, state.intervalDone, state.intervalCount), color = c.accent, modifier = Modifier.testTag("status"))
             } else {
                 Meta(stringResource(R.string.status_ptp, info?.model ?: ""), modifier = Modifier.testTag("status"))
             }
