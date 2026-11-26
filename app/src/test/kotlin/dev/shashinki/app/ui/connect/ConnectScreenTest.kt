@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import dev.shashinki.app.R
 import dev.shashinki.app.data.AttachedCamera
@@ -37,7 +38,7 @@ class ConnectScreenTest {
     fun noCameraShowsThePlugInHintAndDemo() {
         show(CameraState.NoCamera)
         rule.onNodeWithText(context.getString(R.string.connect_plug_in_title)).assertIsDisplayed()
-        rule.onNodeWithText(context.getString(R.string.connect_demo)).performClick()
+        rule.onNodeWithText(context.getString(R.string.connect_demo), ignoreCase = true).performScrollTo().performClick()
         assertEquals(listOf("demo"), calls)
     }
 
@@ -46,7 +47,7 @@ class ConnectScreenTest {
         show(CameraState.NeedsPermission(d70, denied = true))
         rule.onNodeWithText(context.getString(R.string.connect_permission_title, "D70")).assertIsDisplayed()
         rule.onNodeWithText(context.getString(R.string.connect_permission_denied)).assertIsDisplayed()
-        rule.onNodeWithText(context.getString(R.string.connect_permission_button)).performClick()
+        rule.onNodeWithText(context.getString(R.string.connect_permission_button), ignoreCase = true).performScrollTo().performClick()
         assertEquals(listOf("connect"), calls)
     }
 
@@ -60,7 +61,7 @@ class ConnectScreenTest {
     fun failureShowsTheMappedMessageAndRetries() {
         show(CameraState.Failed(ConnectException.ClaimFailed(), d70))
         rule.onNodeWithText(context.getString(R.string.error_claim_failed)).assertIsDisplayed()
-        rule.onNodeWithText(context.getString(R.string.retry)).performClick()
+        rule.onNodeWithText(context.getString(R.string.retry), ignoreCase = true).performScrollTo().performClick()
         assertEquals(listOf("retry"), calls)
     }
 
@@ -68,6 +69,6 @@ class ConnectScreenTest {
     fun connectingHidesTheDemoButton() {
         show(CameraState.Connecting("D70"))
         rule.onNodeWithText(context.getString(R.string.connect_connecting, "D70")).assertIsDisplayed()
-        rule.onNodeWithText(context.getString(R.string.connect_demo)).assertDoesNotExist()
+        rule.onNodeWithText(context.getString(R.string.connect_demo), ignoreCase = true).assertDoesNotExist()
     }
 }

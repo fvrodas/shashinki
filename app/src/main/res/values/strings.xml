@@ -4,20 +4,30 @@
     <string name="retry">Try again</string>
 
     <!-- Connect screen -->
-    <string name="connect_plug_in_title">Plug in the camera</string>
-    <string name="connect_plug_in_body">Connect the camera with a USB OTG cable and turn it on. On the camera, set Setup menu → USB → PTP.</string>
+    <string name="connect_tagline">PTP remote for Nikon DSLRs</string>
+    <string name="connect_plug_in_title">No camera\ndetected</string>
+    <string name="connect_plug_in_body">Plug the camera in with a USB OTG cable and turn it on. Shashinki talks to it over PTP.</string>
+    <string name="connect_step_ptp">Camera menu: Setup → USB set to PTP</string>
+    <string name="connect_step_card">Card inserted, lens aperture ring locked at minimum</string>
+    <string name="connect_step_power">Power on, cable connected</string>
     <string name="connect_permission_title">Allow access to the %1$s</string>
     <string name="connect_permission_body">Shashinki needs USB access to control the camera.</string>
     <string name="connect_permission_denied">Access was denied. Tap the button to ask again.</string>
     <string name="connect_permission_button">Allow USB access</string>
-    <string name="connect_available_title">%1$s is ready</string>
+    <string name="connect_available_title">%1$s\nis ready</string>
     <string name="connect_button">Connect</string>
-    <string name="connect_mass_storage_title">The camera is in Mass Storage mode</string>
+    <string name="connect_mass_storage_title">Mass Storage\nmode</string>
     <string name="connect_mass_storage_body">Set the camera\'s USB option to PTP (Setup menu → USB), then reconnect the cable.</string>
+    <string name="connect_connecting_title">Connecting</string>
     <string name="connect_connecting">Connecting to the %1$s…</string>
-    <string name="connect_failed_title">Couldn\'t connect</string>
+    <string name="connect_failed_title">Couldn\'t\nconnect</string>
     <string name="connect_demo">Try the demo camera</string>
+    <string name="connect_lost_title">Camera\ndisconnected</string>
     <string name="connect_lost_body">Plug the camera back in. Shashinki reconnects automatically.</string>
+    <string name="connect_note">Reference body: Nikon D70. Other Nikon bodies in PTP mode work and are marked untested.</string>
+    <string name="status_no_camera">No camera</string>
+    <string name="status_connecting">Connecting</string>
+    <string name="status_ptp">%1$s · PTP</string>
 
     <!-- Shoot screen -->
     <string name="refresh">Re-read settings</string>
