@@ -26,7 +26,8 @@ M1 `ptp-core` → M2 `ptp-android` → M3 app Connect/Shoot → M4 IntervalServi
 Update this section when a milestone lands. The task list per milestone is in [`docs/TASKS.md`](docs/TASKS.md).
 
 - **M1 `ptp-core`: done** (merged into `main`). Codecs, Session, Exposure, capture, intervalometer and FakeCamera; all 48 JVM tests from plan §10.1 are green.
-- M2 `ptp-android`: next. The Android Gradle Plugin isn't in the version catalog yet; add it with the first Android module.
+- **M2 `ptp-android`: done** (merged into `main`). USB transport, interrupt events, discovery, permission and connector; 17 JVM tests. Hardware steps still pending.
+- M3 app: next.
 
 ## Sources of truth
 
@@ -83,20 +84,24 @@ If the Go code and the plan disagree, the plan's ✅ facts win, then the Go code
 ./gradlew :ptp-core:test            # JVM unit tests (fast; run after every core change)
 ```
 
-Once the Android modules exist:
-
 ```sh
 ./gradlew :ptp-android:testDebugUnitTest
+./gradlew :ptp-android:lintDebug
+```
+
+Once the app exists:
+
+```sh
 ./gradlew :app:testDebugUnitTest
 ./gradlew :app:connectedDebugAndroidTest   # needs a device or emulator
 ./gradlew lint
 ./gradlew :app:installDebug
 ```
 
-Toolchain: Gradle 9.9.2 (wrapper), Kotlin 2.4.21, JDK 17 toolchain, coroutines 1.11.0, JUnit 6, Turbine.
+Toolchain: Gradle 9.9.2 (wrapper), AGP 9.5.3 (built-in Kotlin, so no `kotlin-android` plugin), Kotlin 2.4.21, JDK 17 toolchain, coroutines 1.11.0, JUnit 6, Turbine.
 Versions live in `gradle/libs.versions.toml`; use the latest stable releases when adding or upgrading.
 `ptp-core` builds with `explicitApi()`: every public declaration needs an explicit visibility (and KDoc).
-For the Android modules: `compileSdk`/`targetSdk` = latest stable (36); **`minSdk` = 26** (`UsbDeviceConnection.requestWait(timeout)`).
+For the Android modules: `compileSdk`/`targetSdk` = 37; **`minSdk` = 26** (`UsbDeviceConnection.requestWait(timeout)`).
 
 Before saying a task is done, run the tests for the modules you touched and report the result.
 If you couldn't run them (e.g. no device for instrumented tests), say so.

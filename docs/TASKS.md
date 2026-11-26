@@ -17,16 +17,17 @@ per milestone as **manual** checks.
 - [x] FakeCamera (emulated D70)
 - [x] All plan §10.1 tests green on the JVM
 
-## M2 — `ptp-android` (branch `m2-ptp-android`)
+## M2 — `ptp-android` (branch `m2-ptp-android`) ✅
 
-- [ ] M2.1 Add the Android Gradle Plugin and the `ptp-android` library module (manifest, `nikon_device_filter.xml`)
-- [ ] M2.2 `UsbPtpTransport` bulk path: chunked send, ZLP, header-driven receive, stray-ZLP tolerance, timeouts → typed errors (unit-tested through a `UsbIo` seam)
-- [ ] M2.3 Interrupt event reader: one `UsbRequest`, `requestWait(timeout)`, re-queue, clean close (unit-tested)
-- [ ] M2.4 `CameraDiscovery`: find VID 0x04B0 devices, classify PTP / Mass Storage / other, pick endpoints
-- [ ] M2.5 `UsbPermission`: suspend `requestPermission` with a dynamic receiver (`FLAG_MUTABLE`, `RECEIVER_NOT_EXPORTED`)
-- [ ] M2.6 `CameraConnector`: attach/detach `StateFlow`, `open()` → claim interface → `NikonCamera`
-- [ ] M2.7 Docs: architecture and agent guide updated for M2
-- [ ] Manual: hardware steps 1–4 from a debug build
+- [x] M2.1 Add the Android Gradle Plugin and the `ptp-android` library module (manifest, `nikon_device_filter.xml`)
+- [x] M2.2 `UsbPtpTransport` bulk path: chunked send, ZLP, header-driven receive, stray-ZLP tolerance, timeouts → typed errors (unit-tested through a `UsbIo` seam)
+- [x] M2.3 Interrupt event reader: one `UsbRequest`, `requestWait(timeout)`, re-queue, clean close (unit-tested)
+- [x] M2.4 `CameraDiscovery`: find VID 0x04B0 devices, classify PTP / Mass Storage / other, pick endpoints
+- [x] M2.5 `UsbPermission`: suspend `requestPermission` with a dynamic receiver (`FLAG_MUTABLE`, `RECEIVER_NOT_EXPORTED`)
+- [x] M2.6 `CameraConnector`: attach/detach `StateFlow`, `open()` → claim interface → `NikonCamera`
+- [x] M2.7 Docs: architecture and agent guide updated for M2
+- [ ] Manual: hardware steps 1–4 from a debug build (pending: needs the D70; covered via the M3 UI)
+- Note: `AndroidUsbIo`, permission and connector are not unit-tested (they need real USB); the hardware steps cover them
 
 ## M3 — App: Connect and Shoot (branch `m3-app`)
 

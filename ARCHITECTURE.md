@@ -4,7 +4,7 @@ This document describes how Shashinki is structured and why.
 The behaviour spec, protocol reference and test plan are in [`ANDROID_PORT_PLAN.md`](ANDROID_PORT_PLAN.md); this file doesn't repeat them.
 Agent rules are in [`AGENTS.md`](AGENTS.md).
 
-Status: **`ptp-core` implemented (M1)**; `ptp-android` and `app` are still design only. Keep this file in sync with the code as modules land.
+Status: **`ptp-core` (M1) and `ptp-android` (M2) implemented**; `app` is still design only. Keep this file in sync with the code as modules land.
 
 ---
 
@@ -97,6 +97,22 @@ That keeps it testable with virtual time, and it can be reused for other capture
 
 Tests (48, JVM) are in `ptp-core/src/test/kotlin/dev/shashinki/ptp/{CodecTest,SessionTest}.kt` and `…/nikon/{ExposureFormatTest,NikonCameraTest,IntervalometerTest}.kt`.
 
+### 2.3 `ptp-android` source files (`dev.shashinki.ptp.android`)
+
+| File | Contents |
+|---|---|
+| `UsbIo.kt` | Internal `UsbIo` seam (bulk in/out, interrupt read, close) and `AndroidUsbIo` over `UsbDeviceConnection` + one `UsbRequest` |
+| `UsbPtpTransport.kt` | `Transport` + `EventSource`: 16 KB chunked writes, ZLP, header-driven reassembly, stray-ZLP tolerance, fragmented interrupt events |
+| `CameraDiscovery.kt` | `UsbMode`, `NikonUsbDevice`, `CameraDiscovery`; pure `classify` / `selectEndpoints` |
+| `UsbPermission.kt` | Suspend `request(device)` with a dynamic `RECEIVER_NOT_EXPORTED` receiver and a mutable, package-explicit `PendingIntent` |
+| `CameraConnector.kt` | `devices: StateFlow`, `detached: SharedFlow`, `requestPermission`, `open()` → `NikonCamera`; `ConnectException.*` |
+| `AndroidClock.kt` | `MonotonicClock` over `SystemClock.elapsedRealtime()` |
+| `res/xml/nikon_device_filter.xml` | `<usb-device vendor-id="1200" class="6" />` for the app's attach intent filter |
+
+`UsbPtpTransport` only talks to `UsbIo`, so its framing is unit-tested on the JVM (17 tests) with a scripted pipe and a
+packet-level bridge to `FakeCamera` (`src/test/…/SimulatedUsb.kt`) that also runs full `NikonCamera` sessions, including
+capture confirmed through split interrupt packets. `AndroidUsbIo`, permission and the connector need a device.
+
 ---
 
 ## 3. Key interfaces
@@ -151,9 +167,9 @@ Rules:
 USB_DEVICE_ATTACHED intent / BroadcastReceiver
   → CameraConnector.devices: StateFlow<List<NikonUsbDevice>>   (VID 0x04B0; class 6 = PTP, class 8 = Mass Storage → hint)
   → requestPermission(device)            (implicit when launched from the attach intent)
-  → open(device):
-      openDevice → claimInterface(intf, force = true) → find bulk IN/OUT + interrupt IN
-      → UsbPtpTransport → NikonCamera.open(transport, pid):
+  → open(device):                        (Mass Storage / no permission / no interface / claim failure → ConnectException)
+      find Still Image interface + bulk IN/OUT + interrupt IN → openDevice → claimInterface(intf, force = true)
+      → AndroidUsbIo → UsbPtpTransport → NikonCamera.open(transport, pid, Config(clock = AndroidClock)):
           OpenSession(1)   (0x201E SessionAlreadyOpen = OK)
           GetDeviceInfo    → capabilities: captureMethod, completionMethod, shutter prop
           start EventPump  (if interrupt endpoint)
@@ -226,7 +242,8 @@ IntervalService (foreground, connectedDevice, partial wake lock) ── collects
 ```kotlin
 abstract class PtpException : Exception
   ├─ PtpTransportException       // USB I/O failure, −1, detach        → fatal
-  │    └─ PtpTimeoutException    // read timeout                        → fatal
+  │    ├─ PtpTimeoutException    // read timeout                        → fatal
+  │    └─ ConnectException       // ptp-android: NoPermission, MassStorageMode, NoPtpInterface, OpenFailed, ClaimFailed
   ├─ PtpProtocolException        // malformed container or dataset     → fatal
   ├─ PtpResponseException(op, code) // non-OK response not mapped below → non-fatal
   ├─ ExposureException(kind)     // all non-fatal
@@ -289,6 +306,8 @@ It implements `Transport` + `EventSource` and emulates a D70 at the container le
 | D13 | Typed `Lock`, `PlanProblem`, `Unconfirmed` instead of strings | AGENTS rule 4; the app localizes them | Strings as in the Go code and plan §4 |
 | D14 | API differences from plan §4: `setExposure` returns the read-back value; `close()` is `suspend` (sends CloseSession), so `NikonCamera` isn't `Closeable`; `Transport` extends `AutoCloseable`; `runInterval` takes an `IntervalStopper` | Plan §7.1 asks for a re-read after set; closing needs a transaction | Blocking `close()` with `runBlocking` |
 | D15 | `ptp-core` uses `explicitApi()` and JDK 17 toolchain | Public library: every public declaration is deliberate | — |
+| D17 | `UsbIo` seam between `UsbPtpTransport` and the Android USB API | Framing (chunks, ZLPs, reassembly, split events) is the risky part and is now tested on the JVM, without Robolectric | Robolectric shadows for `UsbDeviceConnection` (incomplete); testing only on hardware |
+| D18 | Timeouts and I/O errors are both `PtpTransportException` on Android | `bulkTransfer` returns −1 for both, so they can't be told apart | Guessing from elapsed time |
 | D16 | `FakeCamera` emulates exposure and capture only (no tone-curve ops) and also refuses ISO changes in scene modes | Curves are out of scope for v1; matches the plan's lock table | Porting the Go fake's curve emulation now |
 
 Add new decisions at the end. Don't rewrite old ones; mark them "superseded by D*n*".
