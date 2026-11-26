@@ -4,7 +4,7 @@ This document describes how Shashinki is structured and why.
 The behaviour spec, protocol reference and test plan are in [`ANDROID_PORT_PLAN.md`](ANDROID_PORT_PLAN.md); this file doesn't repeat them.
 Agent rules are in [`AGENTS.md`](AGENTS.md).
 
-Status: **M1–M4 implemented**: `ptp-core`, `ptp-android`, the app's Connect/Shoot screens and the intervalometer service. M5 (polish) is next. Keep this file in sync with the code as modules land.
+Status: **M1–M5 implemented.** The remaining work is the real-camera checklist (plan §10.3) on a D70. Keep this file in sync with the code as modules land.
 
 ---
 
@@ -128,10 +128,14 @@ capture confirmed through split interrupt packets. `AndroidUsbIo`, permission an
 | `service/IntervalService.kt`, `service/IntervalNotifications.kt` | Foreground service, wake lock, notifications with Stop |
 | `ui/UiText.kt`, `ui/ErrorMessages.kt` | Typed resource text; error and lock → message mapping |
 | `ui/theme/Theme.kt` | Material 3 with dynamic color and an amber fallback palette |
+| `ui/shoot/SettingsDialog.kt`, `ui/shoot/SettingsViewModel.kt` | Settings dialog |
+| `data/Settings.kt`, `data/ShotFeedback.kt` | `SettingsStore` (DataStore), vibration feedback |
+| `res/mipmap-anydpi/ic_launcher*.xml`, `res/drawable/ic_launcher_*.xml` | Adaptive icon (lens aperture on amber) with a themed monochrome layer |
 
-Tests (44): repository, controller and ViewModel tests on the JVM with `FakeCameraLink` (real `NikonCamera` + `FakeCamera`,
+Tests (48): repository, controller and ViewModel tests on the JVM with `FakeCameraLink` (real `NikonCamera` + `FakeCamera`,
 real time), error-mapping and duration-parsing tests, Robolectric Compose tests of the stateless screens, and a Hilt +
-Robolectric test of `IntervalService` (foreground start, wake lock held then released, Stop action, destroy).
+Robolectric test of `IntervalService` (foreground start, wake lock held then released, Stop action, destroy),
+plus settings persistence and the two-pane breakpoint.
 
 ---
 
@@ -280,6 +284,11 @@ ConnectViewModel / ShootViewModel / IntervalViewModel ◄── collect ── r
 - `ShootViewModel` keeps **pending** values for ± taps and applies them after 400 ms of quiet (picker selections apply at once);
   every change is followed by a full exposure re-read. A refused aperture change turns on the lens-ring hint.
 - Errors and locks become `UiText` (`describeError`, `describeLock`) and are resolved from `strings.xml` (plan §9.3).
+- **Adaptive layout:** from 600 dp of width (tablets, landscape phones) the Shoot screen shows two independently
+  scrolling panes, Exposure + Capture | Intervalometer; below that, one column.
+- **Settings** (a dialog from the Shoot top bar, stored with DataStore): keep the screen on while shooting (default on),
+  vibrate on each shot (`ShotFeedback`, used by single shots and interval runs), and the last started plan, which
+  pre-fills the intervalometer fields.
 
 ---
 
@@ -361,6 +370,10 @@ It implements `Transport` + `EventSource` and emulates a D70 at the container le
 | D23 | Demo runs use a plain started service, real cameras a `connectedDevice` foreground service | Android 14+ only allows that type with a USB (or similar) permission, which the demo has no device for | `specialUse` type (needs Play justification); `shortService` (3 min limit) |
 | D24 | Exposure re-read every 10 interval shots | Refreshes the battery warning and doubles as the plan's keep-alive without a separate timer | 30 s keep-alive timer |
 | D25 | `CameraState.Lost` after an unplug, cleared by the next attach | "Camera disconnected" (plan §9.3) needs to be visible after the run stops; plain `NoCamera` would hide why | Reusing `Failed` (blocks auto-reconnect) |
+| D26 | Two-pane breakpoint at 600 dp with `BoxWithConstraints` | Matches Material's medium width class without the adaptive library; covers tablets and landscape phones | `material3-adaptive` window size classes |
+| D27 | Settings as a dialog, not a screen | Two switches don't justify navigation (keeps D20) | A Settings destination with Navigation Compose |
+| D28 | Lint ignores test sources | Lint intermittently crashes analysing the Kotlin tests (internal lint bug); production code stays covered with `abortOnError` | Disabling lint in parallel builds |
+| D29 | Release signing from an untracked `keystore.properties`; unsigned otherwise | No secrets in git (AGENTS rule 9) | Environment variables only |
 | D16 | `FakeCamera` emulates exposure and capture only (no tone-curve ops) and also refuses ISO changes in scene modes | Curves are out of scope for v1; matches the plan's lock table | Porting the Go fake's curve emulation now |
 
 Add new decisions at the end. Don't rewrite old ones; mark them "superseded by D*n*".

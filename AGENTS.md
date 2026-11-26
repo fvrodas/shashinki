@@ -21,7 +21,7 @@ The reference camera is a **Nikon D70 (fw V2.00, PID 0x0406)**. Every protocol f
 
 ## Status
 
-Work follows the milestones in `ANDROID_PORT_PLAN.md` §11:
+All five milestones are implemented. Work followed the milestones in `ANDROID_PORT_PLAN.md` §11:
 M1 `ptp-core` → M2 `ptp-android` → M3 app Connect/Shoot → M4 IntervalService → M5 polish.
 Update this section when a milestone lands. The task list per milestone is in [`docs/TASKS.md`](docs/TASKS.md).
 
@@ -29,7 +29,8 @@ Update this section when a milestone lands. The task list per milestone is in [`
 - **M2 `ptp-android`: done** (merged into `main`). USB transport, interrupt events, discovery, permission and connector; 17 JVM tests. Hardware steps still pending.
 - **M3 app Connect/Shoot: done** (merged into `main`). Repository, Connect and Shoot screens, demo mode, error copy; 28 app tests.
 - **M4 intervalometer: done** (merged into `main`). Controller, foreground service, notification with Stop, interval card; 44 app tests.
-- M5 polish: next.
+- **M5 polish: done** (merged into `main`). Two-pane layout, settings, app icon, release signing, README.
+- Outstanding: the hardware checklist (plan §10.3) on a real D70.
 
 ## Sources of truth
 

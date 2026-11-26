@@ -53,11 +53,17 @@ per milestone as **manual** checks.
 - [ ] Manual: hardware steps 5–8 (pending: needs the D70)
 - Verified on the Pixel 6a emulator with the demo camera: 3 s × 10 run, countdown, ongoing notification, summary notification, wake lock released
 
-## M5 — Polish (branch `m5-polish`)
+## M5 — Polish (branch `m5-polish`) ✅
 
-- [ ] M5.1 Adaptive layout: two panes (Exposure | Intervalometer) on wide windows
-- [ ] M5.2 Settings: keep screen on, vibrate on each shot, default plan (DataStore)
-- [ ] M5.3 App icon (adaptive, monochrome)
-- [ ] M5.4 Release build: R8, signing from an untracked `keystore.properties`, lint clean
-- [ ] M5.5 README and final docs
-- [ ] Manual: hardware step 9, Samsung + Pixel run
+- [x] M5.1 Adaptive layout: two panes (Exposure | Intervalometer) on wide windows
+- [x] M5.2 Settings: keep screen on, vibrate on each shot, default plan (DataStore)
+- [x] M5.3 App icon (adaptive, monochrome)
+- [x] M5.4 Release build: R8, signing from an untracked `keystore.properties`, lint clean
+- [x] M5.5 README and final docs
+- [ ] Manual: hardware step 9, Samsung + Pixel run (pending: needs the D70)
+- Verified on the emulator: two-pane landscape layout, adaptive icon, R8-minified release build (demo connect + capture)
+
+## Outstanding
+
+- Run the full hardware checklist (plan §10.3) on a D70, then mark the verified facts in `docs/PROTOCOL.md`.
+- Test on a Samsung device (aggressive battery management) and a Pixel.

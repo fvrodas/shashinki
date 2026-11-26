@@ -1,6 +1,6 @@
 # Android port plan: Nikon PTP camera control & intervalometer
 
-Status: **plan only, nothing implemented yet.**
+Status: **implemented** in this repository (milestones M1–M5; see `docs/TASKS.md`). Kept as the original plan and test checklist.
 Source: `nikoncurve` v1.1.0 (Go). The feature was verified on a Nikon D70 (fw V2.00), see `docs/PROTOCOL.md` §7.
 This document is self-contained, so a new Android project can start from it without reading the Go code.
 The Go files are still listed as reference.
