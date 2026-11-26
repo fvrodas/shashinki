@@ -21,9 +21,12 @@ The reference camera is a **Nikon D70 (fw V2.00, PID 0x0406)**. Every protocol f
 
 ## Status
 
-Planning stage. No Gradle project exists yet. Work follows the milestones in `ANDROID_PORT_PLAN.md` §11:
+Work follows the milestones in `ANDROID_PORT_PLAN.md` §11:
 M1 `ptp-core` → M2 `ptp-android` → M3 app Connect/Shoot → M4 IntervalService → M5 polish.
 Update this section when a milestone lands.
+
+- **M1 `ptp-core`: done** (branch `m1-ptp-core`). Codecs, Session, Exposure, capture, intervalometer and FakeCamera; all 48 JVM tests from plan §10.1 are green.
+- M2 `ptp-android`: next. The Android Gradle Plugin isn't in the version catalog yet; add it with the first Android module.
 
 ## Sources of truth
 
@@ -31,7 +34,7 @@ Update this section when a milestone lands.
 |---|---|
 | Scope, API, behaviour spec, tests, milestones | `ANDROID_PORT_PLAN.md` |
 | Module boundaries, threading, data flow, decisions | `ARCHITECTURE.md` |
-| Protocol facts (codes, datasets, D70 quirks) | `ANDROID_PORT_PLAN.md` §6 (to be copied to `docs/PROTOCOL.md`) |
+| Protocol facts (codes, datasets, D70 quirks) | `docs/PROTOCOL.md` (copy of plan §6; update it, not the plan) |
 | Working reference implementation (Go, `nikoncurve` v1.1.0) | `../NikonToneCurveTransferTool/` |
 
 Reference Go files to read before porting a piece:
@@ -76,10 +79,13 @@ If the Go code and the plan disagree, the plan's ✅ facts win, then the Go code
 
 ## Build and test
 
-The Gradle project is not created yet. Once it is, these are the expected commands:
-
 ```sh
 ./gradlew :ptp-core:test            # JVM unit tests (fast; run after every core change)
+```
+
+Once the Android modules exist:
+
+```sh
 ./gradlew :ptp-android:testDebugUnitTest
 ./gradlew :app:testDebugUnitTest
 ./gradlew :app:connectedDebugAndroidTest   # needs a device or emulator
@@ -87,8 +93,10 @@ The Gradle project is not created yet. Once it is, these are the expected comman
 ./gradlew :app:installDebug
 ```
 
-Toolchain: latest stable AGP, Kotlin and Gradle, with a version catalog in `gradle/libs.versions.toml`.
-`compileSdk`/`targetSdk` = latest stable (36); **`minSdk` = 26** (`UsbDeviceConnection.requestWait(timeout)`).
+Toolchain: Gradle 9.9.2 (wrapper), Kotlin 2.4.21, JDK 17 toolchain, coroutines 1.11.0, JUnit 6, Turbine.
+Versions live in `gradle/libs.versions.toml`; use the latest stable releases when adding or upgrading.
+`ptp-core` builds with `explicitApi()`: every public declaration needs an explicit visibility (and KDoc).
+For the Android modules: `compileSdk`/`targetSdk` = latest stable (36); **`minSdk` = 26** (`UsbDeviceConnection.requestWait(timeout)`).
 
 Before saying a task is done, run the tests for the modules you touched and report the result.
 If you couldn't run them (e.g. no device for instrumented tests), say so.

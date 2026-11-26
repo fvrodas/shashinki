@@ -4,7 +4,7 @@ This document describes how Shashinki is structured and why.
 The behaviour spec, protocol reference and test plan are in [`ANDROID_PORT_PLAN.md`](ANDROID_PORT_PLAN.md); this file doesn't repeat them.
 Agent rules are in [`AGENTS.md`](AGENTS.md).
 
-Status: **design, nothing implemented yet.** Keep this file in sync with the code as modules land.
+Status: **`ptp-core` implemented (M1)**; `ptp-android` and `app` are still design only. Keep this file in sync with the code as modules land.
 
 ---
 
@@ -79,6 +79,24 @@ dev.shashinki.ptp
 `Intervalometer` takes `shoot: suspend () -> CaptureResult` instead of a `NikonCamera`.
 That keeps it testable with virtual time, and it can be reused for other capture sources later.
 
+### 2.2 `ptp-core` source files
+
+| File | Contents |
+|---|---|
+| `ptp/PtpException.kt` | `PtpException` base, `PtpTransportException`, `PtpTimeoutException`, `PtpProtocolException`, `PtpResponseException` |
+| `ptp/Container.kt` | `Ptp` codes object, `Container` codec (`encode`, `decode`, `declaredLength`, `command`) |
+| `ptp/Datasets.kt` | `DeviceInfo`, `PropDesc` + `PropForm`, `DataType`, `DataReader`/`DataWriter`, `encodeValue`/`decodeValue` |
+| `ptp/Transport.kt` | `Transport`, `EventSource`, `MonotonicClock` |
+| `ptp/Session.kt` | `Session` (txid, mutex, IO dispatcher, busy retry), `TransactionResult` |
+| `ptp/nikon/NikonCodes.kt` | `Nikon` vendor codes and exposure props, `ExposureMode`, `NikonModels` |
+| `ptp/nikon/NikonErrors.kt` | `ExposureException.*`, `CaptureException.*`, `TooManyFailuresException` |
+| `ptp/nikon/Exposure.kt` | `Kind`, `Lock`, `Setting` (values, step, match), `Exposure`, `ExposureFormat` |
+| `ptp/nikon/NikonCamera.kt` | `NikonCamera` (open, readExposure, setExposure, capture), `EventPump`, `CaptureResult`, capability enums |
+| `ptp/nikon/Intervalometer.kt` | `IntervalPlan`, `PlanProblem`, `IntervalEvent`, `IntervalSummary`, `IntervalStopper`, `runInterval`, `Intervalometer.isFatal` |
+| `ptp/nikon/fake/FakeCamera.kt` | Emulated D70 (`Transport` + `EventSource`) |
+
+Tests (48, JVM) are in `ptp-core/src/test/kotlin/dev/shashinki/ptp/{CodecTest,SessionTest}.kt` and `…/nikon/{ExposureFormatTest,NikonCameraTest,IntervalometerTest}.kt`.
+
 ---
 
 ## 3. Key interfaces
@@ -86,16 +104,17 @@ That keeps it testable with virtual time, and it can be reused for other capture
 These are the seams between modules. The full proposed API is in the plan §4.
 
 ```kotlin
-interface Transport : Closeable {          // ptp-core
-    fun send(c: Container)                 // blocking
+interface Transport : AutoCloseable {      // ptp-core
+    fun send(container: Container)         // blocking; sends a ZLP when needed
     fun receive(): Container               // blocking, reassembles multi-packet containers
+    override fun close()                   // idempotent
 }
 interface EventSource {                    // optional; transports with an interrupt endpoint
     val hasEvents: Boolean
-    fun readEvent(timeoutMs: Int): Container?   // null on timeout
+    fun readEvent(timeoutMs: Int): Container?   // null on timeout; one caller thread only
 }
-interface MonotonicClock {                 // ptp-core
-    fun nowMs(): Long                      // SystemClock.elapsedRealtime() on Android; virtual in tests
+fun interface MonotonicClock {             // ptp-core
+    fun nowMs(): Long                      // SystemClock::elapsedRealtime on Android; virtual in tests
 }
 ```
 
@@ -113,7 +132,7 @@ Suspension begins at `Session`/`NikonCamera`, which move the blocking work onto 
 | Thread / dispatcher | Who runs there | Why |
 |---|---|---|
 | **PTP IO**: `Dispatchers.IO.limitedParallelism(1)` | Every `Session` transaction (`bulkTransfer` send/receive) | PTP allows one transaction at a time; one thread also makes txid ordering trivial |
-| **Event pump**: a dedicated thread | `EventSource.readEvent(500 ms)` loop → `MutableSharedFlow(replay = 0, extraBufferCapacity = 32, DROP_OLDEST)` | `requestWait` blocks and must only be called from one thread. Bulk and interrupt use separate kernel paths, so they don't interfere |
+| **Event pump**: a dedicated thread (`ptp-events`) | `EventSource.readEvent(500 ms)` loop → a `Channel(32, DROP_OLDEST)` that `capture()` drains, **and** a `MutableSharedFlow(extraBufferCapacity = 32, DROP_OLDEST)` exposed as `NikonCamera.events` | `requestWait` blocks and must only be called from one thread. Bulk and interrupt use separate kernel paths, so they don't interfere. The channel exists because a `SharedFlow` drops events when nobody is collecting (D12) |
 | **Interval scope**: `IntervalService`'s `CoroutineScope` | Collecting `runInterval(...)` | Survives activity destruction; cancelled by Stop, detach or a fatal error |
 | **Main** | Compose, ViewModels collecting `StateFlow` | Never blocks on USB |
 
@@ -168,16 +187,19 @@ drain stale events → InitiateCapture 0x100E (or Nikon 0x90C0)
 
 ### 5.4 Intervalometer
 
-`runInterval(plan, clock, shoot)` is a **cold `Flow<IntervalEvent>`**: collecting it starts the run, and cancelling the collector stops it.
+`runInterval(plan, clock, stopper, shoot)` is a **cold `Flow<IntervalEvent>`**: collecting it starts the run.
+There are two ways to end it early:
+- **`IntervalStopper.stop()`** (the Stop button): a shot in flight finishes and counts, then the flow emits `Finished(cancelled = true)` and completes.
+- **Cancelling the collector** (scope death, detach): stops at once, with no `Finished`. A cancelled flow can't emit (D11).
 
 ```
 base = now + delay
 for i in 0 until count:
-    emit Waiting(i, nextAt = base + i·every); delay until then
+    emit Waiting(i, nextAt = base + i·every); wait until then, or until stop → Finished(cancelled)
     start = now; if i > 0 && start − due > 500 ms → late, base = start − i·every   (re-anchor, no burst)
     result = shoot()  → classify error: fatal → stop;  non-fatal → count (3 in a row → stop)
-    emit Shot(...)
-emit Finished(summary)            (also on cancellation; a successful in-flight shot is counted)
+    emit Shot(...);   stop requested → Finished(cancelled)
+emit Finished(summary)
 ```
 
 ### 5.5 App state
@@ -202,23 +224,32 @@ IntervalService (foreground, connectedDevice, partial wake lock) ── collects
 ## 6. Error model
 
 ```kotlin
-sealed class PtpException : Exception()
-  ├─ PtpTransportException     // USB I/O failure, −1, detach        → fatal
-  ├─ PtpTimeoutException       // read timeout                        → fatal
-  ├─ PtpResponseException(code)// non-OK response not mapped below   → non-fatal
-  ├─ ExposureException
-  │    ├─ Locked(reason)       // mode dial / read-only (checked before sending)
-  │    ├─ NotOffered(offered)  // value not in the PropDesc list
-  │    └─ Refused(code)        // 0xA004 / 0x200F from the camera
+abstract class PtpException : Exception
+  ├─ PtpTransportException       // USB I/O failure, −1, detach        → fatal
+  │    └─ PtpTimeoutException    // read timeout                        → fatal
+  ├─ PtpProtocolException        // malformed container or dataset     → fatal
+  ├─ PtpResponseException(op, code) // non-OK response not mapped below → non-fatal
+  ├─ ExposureException(kind)     // all non-fatal
+  │    ├─ NotSupported           // no property for this setting
+  │    ├─ Locked(lock)           // read-only (checked before sending)
+  │    ├─ NotOffered(value, offered) // not in the PropDesc list
+  │    ├─ Refused(code)          // 0xA004 / 0x200F from the camera
+  │    ├─ NoMatch(text, offered) // match(): nothing within 6%
+  │    └─ Unparseable(text)
   └─ CaptureException
-       ├─ StoreFull            // fatal
-       ├─ NoCard               // fatal
-       ├─ NoCapture            // no capture op on this body; fatal
-       └─ OutOfFocus           // 0xA002; non-fatal
+       ├─ StoreFull              // fatal
+       ├─ NoCard                 // fatal
+       ├─ NoCapture              // no capture op on this body; fatal
+       └─ OutOfFocus             // 0xA002; non-fatal
+TooManyFailuresException(failures)  // ends an interval run after 3 non-fatal failures in a row
 ```
 
-- The **library** decides what is fatal (`val fatal: Boolean` or a classifier in `Intervalometer`), following plan §7.4.
-- The **app** maps exceptions to `strings.xml` messages (plan §9.3). The library contains no user-facing copy.
+Non-error states are typed too: `Lock` (`ReadOnly`, `Unreadable`, `ModeDial(kind, mode)`), `PlanProblem`
+(`Bulb`, `CountTooLow`, `IntervalNotPositive`, `NegativeDelay`, `IntervalTooShort(minimum)`) and `Unconfirmed`
+(`ASSUMED_AFTER_WAIT`, `CAMERA_READY_AGAIN`, `TIMED_OUT`).
+
+- The **library** decides what is fatal: `Intervalometer.isFatal(e)`, following plan §7.4. Anything that isn't a known non-fatal type (including unknown exceptions) is fatal.
+- The **app** maps exceptions and these types to `strings.xml` messages (plan §9.3). Library messages and `Lock.describe()` are English, for logs and tests only.
 
 ---
 
@@ -227,7 +258,7 @@ sealed class PtpException : Exception()
 | Level | Where | Uses |
 |---|---|---|
 | Codecs, Exposure, Session | `ptp-core/src/test` | Plain JUnit |
-| NikonCamera, capture paths | `ptp-core/src/test` | `FakeCamera` with configurable event path (interrupt / CheckEvent / none) and failures |
+| NikonCamera, capture paths | `ptp-core/src/test` | `FakeCamera` with configurable event path (interrupt / CheckEvent / none), capture op, DeviceReady, busy answers and failures. Real time with short `NikonCamera.Config` timings, because the event pump is a real thread |
 | Intervalometer | `ptp-core/src/test` | `kotlinx-coroutines-test` virtual time + fake `MonotonicClock`, Turbine |
 | Transport, permission, device filter | `ptp-android/src/test` (Robolectric) or `androidTest` | Mocked `UsbDeviceConnection` |
 | UI | `app/src/androidTest` | Compose UI tests with `FakeCamera` through the repository |
@@ -253,6 +284,12 @@ It implements `Transport` + `EventSource` and emulates a D70 at the container le
 | D8 | `minSdk 26` | `requestWait(timeout)`; clean foreground-service baseline | Lower minSdk with a polling event path |
 | D9 | Capabilities resolved once at open, as enums | Same code path for every body; easy to test each path | Checking op support at every call |
 | D10 | Package root `dev.shashinki` | Neutral, matches the repo name | Plan placeholder `dev.<you>.nikonptp` — change before publishing if you want an owned domain |
+| D11 | Graceful stop through `IntervalStopper`; collector cancellation is a hard stop | The plan wants a `Finished(cancelled)` summary, but a cancelled flow can't emit. The stopper also lets an in-flight shot finish and count | Cancellation only (no summary); `withContext(NonCancellable)` emit (violates flow invariants) |
+| D12 | Event pump feeds a bounded `Channel` (for capture) and a `SharedFlow` (for observers) | A `SharedFlow` with no collector drops events, so capture couldn't drain them | `SharedFlow` alone (plan §7.3 wording) |
+| D13 | Typed `Lock`, `PlanProblem`, `Unconfirmed` instead of strings | AGENTS rule 4; the app localizes them | Strings as in the Go code and plan §4 |
+| D14 | API differences from plan §4: `setExposure` returns the read-back value; `close()` is `suspend` (sends CloseSession), so `NikonCamera` isn't `Closeable`; `Transport` extends `AutoCloseable`; `runInterval` takes an `IntervalStopper` | Plan §7.1 asks for a re-read after set; closing needs a transaction | Blocking `close()` with `runBlocking` |
+| D15 | `ptp-core` uses `explicitApi()` and JDK 17 toolchain | Public library: every public declaration is deliberate | — |
+| D16 | `FakeCamera` emulates exposure and capture only (no tone-curve ops) and also refuses ISO changes in scene modes | Curves are out of scope for v1; matches the plan's lock table | Porting the Go fake's curve emulation now |
 
 Add new decisions at the end. Don't rewrite old ones; mark them "superseded by D*n*".
 

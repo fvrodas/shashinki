@@ -1,0 +1,359 @@
+package dev.shashinki.ptp.nikon
+
+import dev.shashinki.ptp.Container
+import dev.shashinki.ptp.DataReader
+import dev.shashinki.ptp.DeviceInfo
+import dev.shashinki.ptp.EventSource
+import dev.shashinki.ptp.MonotonicClock
+import dev.shashinki.ptp.Ptp
+import dev.shashinki.ptp.PtpException
+import dev.shashinki.ptp.PtpResponseException
+import dev.shashinki.ptp.Session
+import dev.shashinki.ptp.Transport
+import dev.shashinki.ptp.encodeValue
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlin.concurrent.thread
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+/** The operation [NikonCamera.capture] uses, chosen once from DeviceInfo. */
+public enum class CaptureMethod { INITIATE_CAPTURE, NIKON_CAPTURE, NONE }
+
+/** How [NikonCamera.capture] detects that a shot finished, chosen once at open. */
+public enum class CompletionMethod { INTERRUPT, CHECK_EVENT, DEVICE_READY, FIXED_WAIT }
+
+/** A PTP event: its code and up to five parameters. */
+public data class PtpEvent(val code: Int, val params: List<Long>) {
+    internal constructor(c: Container) : this(c.code, c.params)
+}
+
+/** Why a shot that probably succeeded could not be confirmed. A warning, not an error. */
+public enum class Unconfirmed {
+    /** No event path and no DeviceReady: the shot is assumed taken after a fixed wait. */
+    ASSUMED_AFTER_WAIT,
+
+    /** No completion event, but the camera reported ready again. */
+    CAMERA_READY_AGAIN,
+
+    /** No completion event before the deadline; check the card. */
+    TIMED_OUT,
+}
+
+/** The outcome of one shot. */
+public data class CaptureResult(
+    /** The camera reported the new image (ObjectAdded or CaptureComplete). */
+    val confirmed: Boolean,
+    /** Object handle from ObjectAdded, if any. */
+    val objectHandle: Long? = null,
+    /** Command → completion. */
+    val took: Duration = Duration.ZERO,
+    /** Set when [confirmed] is false. */
+    val unconfirmed: Unconfirmed? = null,
+)
+
+/**
+ * An open PTP session to a Nikon body: exposure control and remote capture.
+ *
+ * Capabilities ([captureMethod], [completionMethod], the shutter property) are resolved once from
+ * DeviceInfo at [open]. All transactions are serialized by the [Session], so exposure changes may
+ * run while an interval is in progress.
+ */
+public class NikonCamera private constructor(
+    public val session: Session,
+    public val info: DeviceInfo,
+    /** USB product ID. */
+    public val pid: Int,
+    private val config: Config,
+    private val pump: EventPump?,
+) {
+    /** Timing knobs. Defaults follow the plan; tests shorten them. */
+    public data class Config(
+        val pollInterval: Duration = 50.milliseconds,
+        /** Added to the shutter time to get the capture deadline. */
+        val captureTimeout: Duration = 20.seconds,
+        /** Without events or DeviceReady, a shot is assumed done this long after the shutter time. */
+        val fixedWait: Duration = 2.seconds,
+        val busyRetryDelay: Duration = 1.seconds,
+        val eventReadTimeout: Duration = 500.milliseconds,
+        val clock: MonotonicClock = MonotonicClock.System,
+        val ioDispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1),
+    )
+
+    /** The entry in the model table, or `null` for an untested body. */
+    public val knownModel: NikonModel? = NikonModels.byPid(pid)
+
+    /** The model name the camera reports, falling back to the model table. */
+    public val model: String = info.model.ifEmpty { knownModel?.name ?: "Nikon 0x%04X".format(pid) }
+
+    public val captureMethod: CaptureMethod = when {
+        info.supportsOp(Ptp.OC_INITIATE_CAPTURE) -> CaptureMethod.INITIATE_CAPTURE
+        info.supportsOp(Nikon.OC_CAPTURE) -> CaptureMethod.NIKON_CAPTURE
+        else -> CaptureMethod.NONE
+    }
+
+    public val completionMethod: CompletionMethod = when {
+        pump != null -> CompletionMethod.INTERRUPT
+        info.supportsOp(Nikon.OC_CHECK_EVENT) -> CompletionMethod.CHECK_EVENT
+        info.supportsOp(Nikon.OC_DEVICE_READY) -> CompletionMethod.DEVICE_READY
+        else -> CompletionMethod.FIXED_WAIT
+    }
+
+    private val hasCheckEvent = info.supportsOp(Nikon.OC_CHECK_EVENT)
+    private val hasDeviceReady = info.supportsOp(Nikon.OC_DEVICE_READY)
+    private val clock = config.clock
+    private val fallbackEvents = MutableSharedFlow<PtpEvent>(extraBufferCapacity = 32, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** Events from the camera (interrupt endpoint or CheckEvent), e.g. DevicePropChanged to refresh the UI. */
+    public val events: SharedFlow<PtpEvent> = (pump?.shared ?: fallbackEvents).asSharedFlow()
+
+    /** Stops the event pump, then closes the session and the transport. */
+    public suspend fun close() {
+        pump?.stop()
+        session.close()
+    }
+
+    // ---- Exposure -------------------------------------------------------------------------
+
+    /** The property used for [kind] on this body, or 0 if none. */
+    public fun propFor(kind: Kind): Int = when (kind) {
+        Kind.APERTURE -> Nikon.PROP_F_NUMBER.takeIf(info::supportsProp)
+        Kind.SHUTTER -> Nikon.PROP_EXPOSURE_TIME.takeIf(info::supportsProp)
+            ?: Nikon.PROP_NIKON_SHUTTER.takeIf(info::supportsProp)
+        Kind.ISO -> Nikon.PROP_EXPOSURE_INDEX.takeIf(info::supportsProp)
+    } ?: 0
+
+    /**
+     * Reads the mode dial, battery, aperture, shutter and ISO. Settings the body doesn't offer
+     * come back unsupported, and unreadable ones carry [Lock.Unreadable] instead of failing the read.
+     */
+    public suspend fun readExposure(): Exposure {
+        val mode = if (info.supportsProp(Nikon.PROP_EXPOSURE_PROGRAM)) {
+            session.getDevicePropDesc(Nikon.PROP_EXPOSURE_PROGRAM).current
+        } else {
+            null
+        }
+        val battery = if (info.supportsProp(Nikon.PROP_BATTERY_LEVEL)) {
+            try {
+                session.getDevicePropDesc(Nikon.PROP_BATTERY_LEVEL).current
+            } catch (_: PtpException) {
+                null
+            }
+        } else {
+            null
+        }
+        val settings = Kind.entries.map { kind ->
+            val code = propFor(kind)
+            if (code == 0) return@map Setting(kind, 0, null)
+            try {
+                val desc = session.getDevicePropDesc(code)
+                val lock = when {
+                    !desc.writable -> Lock.ReadOnly
+                    mode != null -> Lock.forMode(kind, mode)
+                    else -> null
+                }
+                Setting(kind, code, desc, lock)
+            } catch (e: PtpException) {
+                Setting(kind, code, null, Lock.Unreadable, e)
+            }
+        }
+        return Exposure(mode, battery, settings)
+    }
+
+    /**
+     * Sets [kind] to a raw value the camera offers and returns the value read back afterwards
+     * (the camera may adjust it).
+     *
+     * @throws ExposureException.NotSupported, [ExposureException.Locked], [ExposureException.NotOffered]
+     *   or [ExposureException.Refused].
+     */
+    public suspend fun setExposure(kind: Kind, raw: Long): Long {
+        val code = propFor(kind)
+        if (code == 0) throw ExposureException.NotSupported(kind)
+        val desc = session.getDevicePropDesc(code)
+        if (!desc.writable) throw ExposureException.Locked(kind, Lock.ReadOnly)
+        if (!desc.allows(raw)) {
+            throw ExposureException.NotOffered(kind, raw, Setting(kind, code, desc).values)
+        }
+        try {
+            session.setDevicePropValue(code, encodeValue(desc.dataType, raw))
+        } catch (e: PtpResponseException) {
+            if (e.code == Nikon.RC_INVALID_STATUS || e.code == Ptp.RC_ACCESS_DENIED) {
+                throw ExposureException.Refused(kind, e)
+            }
+            throw e
+        }
+        return session.getDevicePropDesc(code).current
+    }
+
+    // ---- Capture --------------------------------------------------------------------------
+
+    /**
+     * Takes one picture, stored on the camera's card, and waits until the camera reports it or
+     * the deadline ([exposure] + [Config.captureTimeout]) passes. An unconfirmed shot is a result
+     * with [CaptureResult.unconfirmed] set, not an error.
+     *
+     * @throws CaptureException for StoreFull, NoCard, NoCapture and OutOfFocus.
+     */
+    public suspend fun capture(exposure: Duration = Duration.ZERO): CaptureResult {
+        when (captureMethod) {
+            CaptureMethod.NONE -> throw CaptureException.NoCapture()
+            else -> Unit
+        }
+        pendingEvents() // forget stale events from earlier shots
+        val start = clock.nowMs()
+        try {
+            when (captureMethod) {
+                CaptureMethod.INITIATE_CAPTURE -> session.transaction(Ptp.OC_INITIATE_CAPTURE, longArrayOf(0, 0))
+                else -> session.transaction(Nikon.OC_CAPTURE, longArrayOf(0xFFFFFFFFL))
+            }
+        } catch (e: PtpResponseException) {
+            throw when (e.code) {
+                Ptp.RC_STORE_FULL -> CaptureException.StoreFull(e)
+                Ptp.RC_STORE_NOT_AVAILABLE -> CaptureException.NoCard(e)
+                Nikon.RC_OUT_OF_FOCUS -> CaptureException.OutOfFocus(e)
+                else -> e
+            }
+        }
+
+        val exposureMs = exposure.inWholeMilliseconds
+        val deadline = start + exposureMs + config.captureTimeout.inWholeMilliseconds
+        val hasEvents = pump != null || hasCheckEvent
+        var confirmed = false
+        var handle: Long? = null
+        var unconfirmed: Unconfirmed? = null
+        while (true) {
+            for (ev in pendingEvents()) {
+                when (ev.code) {
+                    Ptp.EC_OBJECT_ADDED -> {
+                        handle = ev.params.firstOrNull()
+                        confirmed = true
+                    }
+                    Ptp.EC_CAPTURE_COMPLETE -> confirmed = true
+                    Ptp.EC_STORE_FULL -> throw CaptureException.StoreFull()
+                }
+            }
+            if (confirmed) break
+            val elapsed = clock.nowMs() - start
+            if (!hasEvents && elapsed >= exposureMs) {
+                if (!hasDeviceReady) {
+                    if (elapsed >= exposureMs + config.fixedWait.inWholeMilliseconds) {
+                        unconfirmed = Unconfirmed.ASSUMED_AFTER_WAIT
+                        break
+                    }
+                } else if (deviceReady() == true) {
+                    unconfirmed = Unconfirmed.CAMERA_READY_AGAIN
+                    break
+                }
+            }
+            if (clock.nowMs() > deadline) {
+                unconfirmed = Unconfirmed.TIMED_OUT
+                break
+            }
+            delay(config.pollInterval)
+        }
+        // Let the camera finish writing to the card before the next command.
+        if (hasDeviceReady) {
+            while (clock.nowMs() < deadline && deviceReady() == false) delay(config.pollInterval)
+        }
+        return CaptureResult(confirmed, handle, (clock.nowMs() - start).milliseconds, unconfirmed)
+    }
+
+    /** `true` if ready, `false` if busy, `null` for any other answer. */
+    private suspend fun deviceReady(): Boolean? = try {
+        session.transactionOnce(Nikon.OC_DEVICE_READY)
+        true
+    } catch (e: PtpResponseException) {
+        if (e.code == Ptp.RC_DEVICE_BUSY) false else null
+    }
+
+    /** Drains everything already queued: the pump's buffer, then CheckEvent if supported. */
+    private suspend fun pendingEvents(): List<PtpEvent> {
+        val out = pump?.drain()?.toMutableList() ?: mutableListOf()
+        if (hasCheckEvent) {
+            try {
+                checkEvents().forEach {
+                    out += it
+                    fallbackEvents.tryEmit(it)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: PtpException) {
+                // Polling is best effort; the deadline still bounds the wait.
+            }
+        }
+        return out
+    }
+
+    /** Nikon CheckEvent (0x90C7): u16 count, then count × {u16 code, u32 param}. */
+    private suspend fun checkEvents(): List<PtpEvent> {
+        val data = session.transactionOnce(Nikon.OC_CHECK_EVENT, wantData = true).data ?: return emptyList()
+        if (data.size < 2) return emptyList()
+        val r = DataReader(data)
+        val n = r.u16()
+        return List(minOf(n, r.remaining / 6)) { PtpEvent(r.u16(), listOf(r.u32())) }
+    }
+
+    public companion object {
+        /**
+         * Opens a session on [transport], reads DeviceInfo and starts the event pump if the
+         * transport delivers events. Closes the transport if opening fails.
+         */
+        public suspend fun open(transport: Transport, pid: Int, config: Config = Config()): NikonCamera {
+            val session = Session(transport, config.ioDispatcher, config.busyRetryDelay)
+            val info = try {
+                session.open()
+                session.getDeviceInfo()
+            } catch (e: Throwable) {
+                session.close()
+                throw e
+            }
+            val pump = session.events?.let { EventPump(it, config.eventReadTimeout.inWholeMilliseconds.toInt()) }
+            return NikonCamera(session, info, pid, config, pump)
+        }
+    }
+}
+
+/**
+ * Reads events on a dedicated thread (the only caller of [EventSource.readEvent]) and offers
+ * them both to a bounded queue that [NikonCamera.capture] drains, and to a [SharedFlow] for
+ * observers. Both keep the newest 32 events.
+ */
+internal class EventPump(private val source: EventSource, private val timeoutMs: Int) {
+    private val queue = Channel<PtpEvent>(32, BufferOverflow.DROP_OLDEST)
+    val shared = MutableSharedFlow<PtpEvent>(extraBufferCapacity = 32, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    @Volatile
+    private var running = true
+
+    private val worker = thread(name = "ptp-events", isDaemon = true) {
+        while (running) {
+            try {
+                val c = source.readEvent(timeoutMs) ?: continue
+                if (c.type != Ptp.TYPE_EVENT) continue
+                val ev = PtpEvent(c)
+                queue.trySend(ev)
+                shared.tryEmit(ev)
+            } catch (_: Exception) {
+                if (!running) break
+                Thread.sleep(50) // transient errors; detach is handled by the bulk path
+            }
+        }
+    }
+
+    fun drain(): List<PtpEvent> = generateSequence { queue.tryReceive().getOrNull() }.toList()
+
+    /** Stops the thread and waits up to [joinMs] for it to finish. */
+    fun stop(joinMs: Long = 2000) {
+        running = false
+        worker.join(joinMs)
+    }
+}

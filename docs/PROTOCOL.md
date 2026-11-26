@@ -1,0 +1,110 @@
+# PTP protocol reference
+
+Copied from `ANDROID_PORT_PLAN.md` §6 (source: `nikoncurve` v1.1.0, verified on a Nikon D70, fw V2.00).
+Facts marked ✅ were verified on hardware. When you verify a new fact, mark it here with the model and firmware.
+
+All multi-byte values are **little-endian**.
+
+## 1. USB
+- Nikon vendor ID **0x04B0**. PTP-mode product IDs:
+
+  | Model | PID | Notes |
+  |---|---|---|
+  | D100 | 0x0402 | |
+  | D2H | 0x0404 | |
+  | **D70** | **0x0406** | ✅ verified |
+  | D2X | 0x0408 | |
+  | D50 | 0x040A | |
+  | D2Hs | 0x040C | |
+  | D70s | 0x040E | |
+  | D2Xs | 0x0416 | |
+
+  Other Nikon PIDs probably work for exposure and capture (standard PTP). Accept any 0x04B0 device that exposes a still-image interface, and show "untested model".
+- Interface: class **6** (Still Image), subclass 1, protocol 1. It has a **bulk IN**, a **bulk OUT** and an **interrupt IN** endpoint. ✅ The D70 delivers events on the interrupt endpoint.
+- If the device shows class **8** (Mass Storage), the camera is set to USB "Mass Storage". Tell the user: *Setup menu → USB → PTP*.
+- The D70 is full speed, so bulk max packet size is 64. Always read `UsbEndpoint.maxPacketSize`; never hard-code it.
+
+## 2. Container (12-byte header)
+```
+offset 0  u32  length (header + payload)
+offset 4  u16  type: 1 Command, 2 Data, 3 Response, 4 Event
+offset 6  u16  code (operation / response / event)
+offset 8  u32  transaction ID
+offset 12 …    payload: up to 5 × u32 params (command/response/event) or the data bytes
+```
+- Transaction flow: send the **Command**, then an optional **Data** (out) phase, then receive an optional **Data** (in) container, then the **Response**.
+- OpenSession (0x1002, param sessionId=1) uses txid 0; after that, txid increments by 1 per transaction. If OpenSession returns `0x201E SessionAlreadyOpen`, treat it as success.
+- **Zero-length packet:** if an outgoing container's total length is an exact multiple of maxPacketSize, send a ZLP after it.
+- **Receiving:** read the first chunk, take the total length from the header, and keep reading until you have that many bytes. Ignore a stray zero-length read before the header (up to 3 times).
+- Events on the bulk pipe are unusual; ignore them while waiting for a response.
+
+## 3. Datasets
+- **PTP string:** a u8 character count (including the terminating NUL, 0 = empty string), then UTF-16LE code units.
+- **u16 array:** a u32 count, then the elements.
+- **DeviceInfo** (op 0x1001), in order:
+  - u16 StandardVersion
+  - u32 VendorExtensionID
+  - u16 VendorExtensionVersion
+  - str VendorExtensionDesc
+  - u16 FunctionalMode
+  - u16[] Operations, u16[] Events, u16[] Properties, u16[] CaptureFormats, u16[] ImageFormats
+  - str Manufacturer, str Model, str DeviceVersion, str SerialNumber
+- **DevicePropDesc** (op 0x1014, param = prop code), in order:
+  - u16 code
+  - u16 dataType
+  - u8 getSet (1 = writable)
+  - default value, then current value, each sized by dataType
+  - u8 formFlag:
+    - 0: none
+    - 1: range, followed by min, max, step
+    - 2: enum, followed by a u16 count and then the values
+- Data types: 0x0001 INT8, 0x0002 UINT8, 0x0003 INT16, 0x0004 UINT16, 0x0005 INT32, 0x0006 UINT32. Only integers are needed here.
+- **Set a value:** op 0x1016 with param = prop code. The data phase is the raw value, sized by dataType.
+
+## 4. Codes used
+
+| Kind | Code | Name | Use |
+|---|---|---|---|
+| Op | 0x1001 | GetDeviceInfo | Supported ops and props |
+| Op | 0x1002 / 0x1003 | Open/CloseSession | |
+| Op | 0x1014 / 0x1015 / 0x1016 | Get PropDesc / Get Value / Set Value | |
+| Op | **0x100E** | InitiateCapture (params 0, 0) | ✅ D70 capture |
+| Op | 0x90C0 | Nikon Capture (param 0xFFFFFFFF) | Fallback if 0x100E is not supported |
+| Op | 0x90C7 | Nikon CheckEvent | Data: u16 n, then n × {u16 code, u32 param}. Fallback event path |
+| Op | 0x90C8 | Nikon DeviceReady | OK = idle; 0x2019 = busy. Poll after capture |
+| Prop | 0x5001 | BatteryLevel | UINT8 %, read-only |
+| Prop | **0x5007** | FNumber | UINT16, f × 100 (560 = f/5.6). ✅ |
+| Prop | **0x500D** | ExposureTime | UINT32, **1/10000 s**, 0xFFFFFFFF = Bulb. ✅ |
+| Prop | **0x500E** | ExposureProgramMode | UINT16, read-only (the dial). ✅ |
+| Prop | **0x500F** | ExposureIndex | UINT16 ISO. ✅ |
+| Prop | 0xD100 | Nikon shutter (alt.) | u32 numerator<<16 \| denominator, if 0x500D is absent |
+| Event | 0x4002 | ObjectAdded (param handle) | ✅ capture done |
+| Event | 0x400D | CaptureComplete | ✅ capture done |
+| Event | 0x400A | StoreFull | Fatal |
+| Event | 0x4006 | DevicePropChanged | Optional: refresh the UI |
+| Resp | 0x2001 | OK | |
+| Resp | 0x2019 | DeviceBusy | Retry once after 1 s |
+| Resp | 0x200C | StoreFull | Fatal |
+| Resp | 0x2013 | StoreNotAvailable | No card; fatal |
+| Resp | 0x201C | InvalidDevicePropValue | |
+| Resp | 0x201E | SessionAlreadyOpen | Treat as OK |
+| Resp | 0xA002 | Nikon OutOfFocus | AF failed; **not** fatal |
+| Resp | 0xA004 | Nikon InvalidStatus | Camera state forbids the change (e.g. the mode dial) |
+
+Mode values (0x500E): 1 M, 2 P, 3 A, 4 S, then 0x8010 Auto, 0x8011 Portrait, 0x8012 Landscape, 0x8013 Close up, 0x8014 Sports, 0x8015 Night portrait, 0x8016 Auto (flash off), 0x8017 Child, 0x8018 Night landscape.
+
+## 5. D70 behaviour (verified ✅)
+- **Allowed values come from the camera.** Use the PropDesc **enum** lists; never hard-code them. Aperture follows the lens: the test lens gave f/3.8 … f/25. ISO is 200 … 1600 in 1/3 steps. Shutter has 54 values plus Bulb.
+- **Shutter truncation.** Because 0x500D counts in 1/10000 s, fast speeds arrive truncated: 1/8000 → 1, 1/5000 → 2, 1/3200 → 3, 1/2500 → 4, 1/1600 → 6, 1/320 → 31, 1/160 → 62.
+  - Snap every value to the nearest **nominal 1/3-stop speed** when it's within half a stop (log2 distance < 0.5).
+  - Seconds side: 30, 25, 20, 15, 13, 10, 8, 6, 5, 4, 3, 2.5, 2, 1.6, 1.3, 1, 0.8, 0.6, 0.5, 0.4, 0.3.
+  - Fractions side: 1/4, 1/5, 1/6, 1/8, 1/10, 1/13, 1/15, 1/20, 1/25, 1/30, 1/40, 1/50, 1/60, 1/80, 1/100, 1/125, 1/160, 1/200, 1/250, 1/320, 1/400, 1/500, 1/640, 1/800, 1/1000, 1/1250, 1/1600, 1/2000, 1/2500, 1/3200, 1/4000, 1/5000, 1/6400, 1/8000.
+  - Display rule: below 0.3 s show `1/N`; otherwise show seconds with one decimal and `"` (e.g. `2.5"`).
+  - The D70 list has no separate raw values for 1/6400 and 1/4000; that's expected.
+- **Mode-dial locks** (enforce in the UI; the camera refuses anyway with 0xA004):
+  - Aperture is editable in **A or M**.
+  - Shutter is editable in **S or M**.
+  - ISO is editable in **P/S/A/M**.
+  - Scene modes: nothing is editable.
+- **The lens aperture ring must be locked at its minimum aperture**, or the body can't set the f-number. Show this hint when an aperture change is refused.
+- Capture takes **0.8–2.5 s** from command to event at 1/125 with AF. ✅ A 5 s × 5-shot interval kept exact spacing; cancelling mid-run left the session usable.
