@@ -1,0 +1,168 @@
+package dev.shashinki.app.data
+
+import dev.shashinki.ptp.Ptp
+import dev.shashinki.ptp.android.ConnectException
+import dev.shashinki.ptp.android.UsbMode
+import dev.shashinki.ptp.nikon.CaptureException
+import dev.shashinki.ptp.nikon.ExposureException
+import dev.shashinki.ptp.nikon.ExposureMode
+import dev.shashinki.ptp.nikon.Kind
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+class CameraRepositoryTest {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val link = FakeCameraLink()
+    private fun repository() = CameraRepository(link, testCameraConfig, scope)
+
+    @After
+    fun tearDown() = scope.cancel()
+
+    private suspend inline fun <reified T : CameraState> CameraRepository.await(): T =
+        withTimeout(5_000) { state.first { it is T } as T }
+
+    private suspend fun CameraRepository.awaitExposure(): CameraState.Connected =
+        withTimeout(5_000) { state.first { it is CameraState.Connected && it.exposure != null } as CameraState.Connected }
+
+    @Test
+    fun `no camera, then auto-connect when one with permission is plugged in`() = runBlocking<Unit> {
+        val repo = repository()
+        repo.await<CameraState.NoCamera>()
+        link.plug()
+        val c = repo.awaitExposure()
+        assertEquals("D70 (emulated)", c.info.model)
+        assertTrue(c.info.verified)
+        assertFalse(c.info.demo)
+        assertEquals("f/8", c.exposure!![Kind.APERTURE].text)
+    }
+
+    @Test
+    fun `permission is requested before connecting`() = runBlocking<Unit> {
+        link.plug(permission = false)
+        val repo = repository()
+        repo.await<CameraState.NeedsPermission>()
+        link.grantOnRequest = false
+        repo.connectAttached()
+        assertTrue(repo.await<CameraState.NeedsPermission>().denied)
+        link.grantOnRequest = true
+        repo.connectAttached()
+        repo.awaitExposure()
+    }
+
+    @Test
+    fun `mass storage mode is reported`() = runBlocking<Unit> {
+        link.plug(mode = UsbMode.MASS_STORAGE)
+        repository().await<CameraState.MassStorage>()
+    }
+
+    @Test
+    fun `unplugging closes the camera`() = runBlocking<Unit> {
+        val fake = link.plug()
+        val repo = repository()
+        repo.awaitExposure()
+        link.unplug()
+        repo.await<CameraState.NoCamera>()
+        assertTrue(fake.closed)
+    }
+
+    @Test
+    fun `manual disconnect leaves the camera available`() = runBlocking<Unit> {
+        link.plug()
+        val repo = repository()
+        repo.awaitExposure()
+        repo.disconnect()
+        repo.await<CameraState.Available>()
+        repo.connectAttached()
+        repo.awaitExposure()
+        assertEquals(2, link.opens)
+    }
+
+    @Test
+    fun `open failures are shown until retry`() = runBlocking<Unit> {
+        link.failOpen = ConnectException.ClaimFailed()
+        link.plug()
+        val repo = repository()
+        assertIs<ConnectException.ClaimFailed>(repo.await<CameraState.Failed>().error)
+        link.failOpen = null
+        repo.retry()
+        repo.awaitExposure()
+    }
+
+    @Test
+    fun `demo mode uses the emulated camera`() = runBlocking<Unit> {
+        val repo = repository()
+        repo.await<CameraState.NoCamera>()
+        repo.connectDemo()
+        val c = repo.awaitExposure()
+        assertTrue(c.info.demo)
+        assertEquals(CameraRepository.DEMO_NAME, c.info.model)
+        assertTrue(repo.capture().confirmed)
+        repo.disconnect()
+        repo.await<CameraState.NoCamera>()
+    }
+
+    @Test
+    fun `exposure changes are applied and re-read`() = runBlocking<Unit> {
+        val fake = link.plug()
+        val repo = repository()
+        repo.awaitExposure()
+        repo.setExposure(Kind.ISO, 400)
+        assertEquals("ISO 400", (repo.state.value as CameraState.Connected).exposure!![Kind.ISO].text)
+        assertEquals(400L, fake.iso)
+
+        fake.mode = 0x8010
+        assertFailsWith<ExposureException.Refused> { repo.setExposure(Kind.APERTURE, 560) }
+        // The failed set still refreshed the state, so the UI now shows the locks.
+        val e = (repo.state.value as CameraState.Connected).exposure!!
+        assertEquals(0x8010L, e.mode)
+        assertFalse(e[Kind.APERTURE].editable)
+        assertEquals(ExposureMode.name(0x8010), e.modeText)
+    }
+
+    @Test
+    fun `capture marks the camera busy and maps errors`() = runBlocking<Unit> {
+        val fake = link.plug()
+        val repo = repository()
+        repo.awaitExposure()
+        val r = repo.capture()
+        assertTrue(r.confirmed)
+        assertEquals(1, fake.shots)
+        assertFalse((repo.state.value as CameraState.Connected).busy)
+
+        fake.failCaptures += Ptp.RC_STORE_FULL
+        assertFailsWith<CaptureException.StoreFull> { repo.capture() }
+        assertIs<CameraState.Connected>(repo.state.value) // not a link failure
+    }
+
+    @Test
+    fun `a broken link during an operation fails the connection`() = runBlocking<Unit> {
+        val fake = link.plug()
+        val repo = repository()
+        repo.awaitExposure()
+        fake.close() // like a cable pulled before the detach broadcast arrives
+        assertFails { repo.capture() }
+        repo.await<CameraState.Failed>()
+    }
+
+    private suspend fun assertFails(block: suspend () -> Unit) {
+        val failed = try {
+            block()
+            false
+        } catch (_: Exception) {
+            true
+        }
+        assertTrue(failed, "expected an exception")
+    }
+}

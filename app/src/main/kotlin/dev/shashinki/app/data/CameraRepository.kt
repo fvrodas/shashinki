@@ -1,0 +1,216 @@
+package dev.shashinki.app.data
+
+import dev.shashinki.ptp.PtpProtocolException
+import dev.shashinki.ptp.PtpTransportException
+import dev.shashinki.ptp.nikon.CaptureResult
+import dev.shashinki.ptp.nikon.Kind
+import dev.shashinki.ptp.nikon.NikonCamera
+import dev.shashinki.ptp.nikon.fake.FakeCamera
+import dev.shashinki.ptp.android.UsbMode
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * The single owner of the [NikonCamera]. It follows attached devices, connects automatically when
+ * it can, and exposes the connection as [state]. Camera operations go through here so a lost link
+ * is noticed in one place.
+ */
+@Singleton
+class CameraRepository @Inject constructor(
+    private val link: CameraLink,
+    private val config: NikonCamera.Config,
+    @ApplicationScope private val scope: CoroutineScope,
+) {
+    private val _state = MutableStateFlow<CameraState>(CameraState.NoCamera)
+    val state: StateFlow<CameraState> = _state.asStateFlow()
+
+    private val lock = Mutex()
+    private var camera: NikonCamera? = null
+    private var current: AttachedCamera? = null // null while in demo mode
+
+    /** The open camera, for collaborators such as the interval controller. */
+    val openCamera: NikonCamera? get() = camera
+
+    init {
+        scope.launch { link.attached.collect { onDevicesChanged(it) } }
+        scope.launch {
+            link.detached.collect { key -> if (key == current?.key) closeCamera(CameraState.NoCamera) }
+        }
+    }
+
+    /** Connects to the attached camera shown on the Connect screen, asking for USB access first if needed. */
+    suspend fun connectAttached() {
+        val target = when (val now = _state.value) {
+            is CameraState.NeedsPermission -> now.camera
+            is CameraState.Available -> now.camera
+            else -> return
+        }
+        if (link.requestPermission(target)) {
+            connect(target)
+        } else {
+            _state.value = CameraState.NeedsPermission(target, denied = true)
+        }
+    }
+
+    /** Re-checks attached devices, e.g. after an error or when the app is launched by an attach intent. */
+    suspend fun retry() {
+        link.refresh()
+        lock.withLock { if (camera == null) _state.value = CameraState.NoCamera }
+        onDevicesChanged(link.attached.value)
+    }
+
+    /** Opens an emulated D70. */
+    suspend fun connectDemo() = lock.withLock {
+        if (camera != null) return@withLock
+        _state.value = CameraState.Connecting(DEMO_NAME)
+        val fake = FakeCamera()
+        openAndRead(null) { NikonCamera.open(fake, fake.pid, config) }
+    }
+
+    suspend fun disconnect() {
+        closeCamera(CameraState.NoCamera)
+        onDevicesChanged(link.attached.value, autoConnect = false)
+
+    }
+
+    suspend fun refreshExposure() {
+        val cam = camera ?: return
+        guard {
+            val exposure = cam.readExposure()
+            updateConnected { it.copy(exposure = exposure) }
+        }
+    }
+
+    /** Sets [kind] and re-reads the whole exposure (the mode or other values may follow). */
+    suspend fun setExposure(kind: Kind, raw: Long) {
+        val cam = camera ?: return
+        guard {
+            try {
+                cam.setExposure(kind, raw)
+            } finally {
+                val exposure = cam.readExposure()
+                updateConnected { it.copy(exposure = exposure) }
+            }
+        }
+    }
+
+    /** Takes one photo. Throws typed capture errors for the UI to show. */
+    suspend fun capture(): CaptureResult {
+        val cam = camera ?: throw IllegalStateException("no camera")
+        val exposure = (state.value as? CameraState.Connected)?.exposure
+        updateConnected { it.copy(busy = true) }
+        return try {
+            guard { cam.capture(exposure?.shutter ?: kotlin.time.Duration.ZERO) }
+        } finally {
+            updateConnected { it.copy(busy = false) }
+        }
+    }
+
+    /**
+     * Runs a camera operation. A transport-level failure means the link is gone: the camera is
+     * closed and the state becomes [CameraState.Failed]. Other errors are rethrown for the caller.
+     */
+    suspend fun <T> guard(block: suspend () -> T): T = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        if (e is PtpTransportException || e is PtpProtocolException) closeCamera(CameraState.Failed(e, current))
+        throw e
+    }
+
+    private suspend fun onDevicesChanged(devices: List<AttachedCamera>, autoConnect: Boolean = true) {
+        val target = lock.withLock {
+            val now = _state.value
+            if (camera != null || now is CameraState.Connecting) {
+                // The connected device vanished without a detach broadcast.
+                val cur = current
+                if (cur != null && devices.none { it.key == cur.key }) closeLocked(CameraState.NoCamera)
+                return@withLock null
+            }
+            // After a failure, stay on the error for that device until retry() clears it.
+            if (now is CameraState.Failed && now.camera != null && devices.any { it.key == now.camera.key }) {
+                return@withLock null
+            }
+            val ptp = devices.firstOrNull { it.mode == UsbMode.PTP }
+            val mass = devices.firstOrNull { it.mode == UsbMode.MASS_STORAGE }
+            when {
+                ptp == null && mass != null -> null.also { _state.value = CameraState.MassStorage(mass) }
+                ptp == null -> null.also { _state.value = CameraState.NoCamera }
+                !link.hasPermission(ptp) -> null.also { _state.value = CameraState.NeedsPermission(ptp) }
+                autoConnect -> ptp
+                else -> null.also { _state.value = CameraState.Available(ptp) }
+            }
+        }
+        if (target != null) connect(target)
+    }
+
+    private suspend fun connect(target: AttachedCamera) = lock.withLock {
+        if (camera != null) return@withLock
+        _state.value = CameraState.Connecting(target.name)
+        openAndRead(target) { link.open(target) }
+    }
+
+    /** Must hold [lock]. */
+    private suspend fun openAndRead(target: AttachedCamera?, open: suspend () -> NikonCamera) {
+        val cam = try {
+            open()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _state.value = CameraState.Failed(e, target)
+            return
+        }
+        camera = cam
+        current = target
+        val info = CameraInfo(
+            model = if (target == null) DEMO_NAME else cam.model,
+            verified = cam.knownModel?.verified == true,
+            demo = target == null,
+            captureMethod = cam.captureMethod,
+            completionMethod = cam.completionMethod,
+        )
+        _state.value = CameraState.Connected(info, exposure = null)
+        try {
+            val exposure = cam.readExposure()
+            updateConnected { it.copy(exposure = exposure) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            closeLocked(CameraState.Failed(e, target))
+        }
+    }
+
+    private suspend fun closeCamera(next: CameraState) = lock.withLock { closeLocked(next) }
+
+    /** Closes before publishing [next], so observers never see a state while the interface is still claimed. */
+    private suspend fun closeLocked(next: CameraState) {
+        val cam = camera
+        camera = null
+        current = null
+        try {
+            cam?.close()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The device is usually gone already; nothing more to release.
+        }
+        _state.value = next
+    }
+
+    private fun updateConnected(transform: (CameraState.Connected) -> CameraState.Connected) =
+        _state.update { if (it is CameraState.Connected) transform(it) else it }
+
+    companion object {
+        const val DEMO_NAME = "D70 (demo)"
+    }
+}
