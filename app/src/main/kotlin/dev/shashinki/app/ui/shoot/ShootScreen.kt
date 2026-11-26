@@ -33,6 +33,7 @@ fun ShootScreen(
     snackbar: SnackbarHostState,
     onStep: (Kind, Int) -> Unit,
     onSelect: (Kind, Long) -> Unit,
+    onCapture: () -> Unit,
     onRefresh: () -> Unit,
     onDisconnect: () -> Unit,
     modifier: Modifier = Modifier,
@@ -75,6 +76,7 @@ fun ShootScreen(
                 onStep = onStep,
                 onSelect = onSelect,
             )
+            CaptureCard(capturing = state.capturing, enabled = state.exposure != null, onCapture = onCapture)
         }
     }
 }

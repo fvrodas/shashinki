@@ -42,6 +42,7 @@ private fun ShootRoute(viewModel: ShootViewModel = hiltViewModel()) {
         snackbar = snackbar,
         onStep = viewModel::step,
         onSelect = viewModel::select,
+        onCapture = viewModel::capture,
         onRefresh = viewModel::refresh,
         onDisconnect = viewModel::disconnect,
     )

@@ -36,6 +36,8 @@
     <string name="lock_use_a_m">A or M</string>
     <string name="lock_use_s_m">S or M</string>
     <string name="lock_use_psam">P, S, A or M</string>
+    <string name="capture">Shoot</string>
+    <string name="capture_note">Photos are saved on the camera\'s card.</string>
     <string name="capture_confirmed">Photo taken · confirmed</string>
     <string name="capture_unconfirmed">Photo probably taken · no confirmation from the camera</string>
 
