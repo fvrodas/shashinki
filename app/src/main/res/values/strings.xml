@@ -41,6 +41,25 @@
     <string name="capture_confirmed">Photo taken · confirmed</string>
     <string name="capture_unconfirmed">Photo probably taken · no confirmation from the camera</string>
 
-    <!-- Errors -->
+    <!-- Errors (plan §9.3) -->
     <string name="error_generic">Something went wrong (%1$s)</string>
+    <string name="error_store_full">Memory card is full</string>
+    <string name="error_no_card">No memory card in the camera</string>
+    <string name="error_out_of_focus">Couldn\'t focus — switch the lens to M or aim at a contrasty subject</string>
+    <string name="error_no_capture">This camera doesn\'t support remote capture</string>
+    <string name="error_refused">Camera refused the change (mode dial / lock the aperture ring at minimum)</string>
+    <string name="error_not_offered">The camera doesn\'t offer that %1$s value</string>
+    <string name="error_not_supported">%1$s isn\'t available on this camera</string>
+    <string name="error_mass_storage">Set the camera\'s USB option to PTP (Setup menu → USB)</string>
+    <string name="error_no_permission">USB access to the camera wasn\'t granted</string>
+    <string name="error_claim_failed">Another app is using the camera. Close it and try again.</string>
+    <string name="error_no_ptp">This device doesn\'t offer PTP camera control</string>
+    <string name="error_open_failed">Couldn\'t open the camera. Reconnect the cable.</string>
+    <string name="error_disconnected">Camera disconnected</string>
+    <string name="error_protocol">The camera sent unexpected data. Reconnect it and try again.</string>
+    <string name="error_response">The camera answered: %1$s</string>
+    <plurals name="error_too_many_failures">
+        <item quantity="one">%1$d shot failed</item>
+        <item quantity="other">%1$d shots failed in a row</item>
+    </plurals>
 </resources>

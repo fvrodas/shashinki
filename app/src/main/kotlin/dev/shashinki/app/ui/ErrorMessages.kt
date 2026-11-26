@@ -1,32 +1,50 @@
 package dev.shashinki.app.ui
 
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
 import dev.shashinki.app.R
+import dev.shashinki.ptp.Ptp
+import dev.shashinki.ptp.PtpProtocolException
+import dev.shashinki.ptp.PtpResponseException
+import dev.shashinki.ptp.PtpTransportException
+import dev.shashinki.ptp.android.ConnectException
+import dev.shashinki.ptp.nikon.CaptureException
+import dev.shashinki.ptp.nikon.ExposureException
 import dev.shashinki.ptp.nikon.ExposureMode
 import dev.shashinki.ptp.nikon.Kind
 import dev.shashinki.ptp.nikon.Lock
+import dev.shashinki.ptp.nikon.TooManyFailuresException
 
-/** User-facing text for an error. Completed in a later task with the full plan §9.3 map. */
-@Composable
-fun errorMessage(error: Throwable): String = stringResource(R.string.error_generic, error.message ?: error.javaClass.simpleName)
-
-/** A non-composable error formatter, for callbacks such as snackbars. */
-@Composable
-fun errorText(): (Throwable) -> String {
-    val generic = stringResource(R.string.error_generic, "%s")
-    return { e -> generic.replace("%s", e.message ?: e.javaClass.simpleName) }
+/** The user-facing message for an error (plan §9.3). */
+fun describeError(error: Throwable): UiText = when (error) {
+    is CaptureException.StoreFull -> UiText(R.string.error_store_full)
+    is CaptureException.NoCard -> UiText(R.string.error_no_card)
+    is CaptureException.OutOfFocus -> UiText(R.string.error_out_of_focus)
+    is CaptureException.NoCapture -> UiText(R.string.error_no_capture)
+    is ExposureException.Locked -> describeLock(error.lock)
+    is ExposureException.Refused -> UiText(R.string.error_refused)
+    is ExposureException.NotOffered -> UiText(R.string.error_not_offered, kindName(error.kind))
+    is ExposureException.NotSupported -> UiText(R.string.error_not_supported, kindName(error.kind))
+    is ExposureException.NoMatch -> UiText(R.string.error_not_offered, kindName(error.kind))
+    is ExposureException.Unparseable -> UiText(R.string.error_not_offered, kindName(error.kind))
+    is ConnectException.MassStorageMode -> UiText(R.string.error_mass_storage)
+    is ConnectException.NoPermission -> UiText(R.string.error_no_permission)
+    is ConnectException.ClaimFailed -> UiText(R.string.error_claim_failed)
+    is ConnectException.NoPtpInterface -> UiText(R.string.error_no_ptp)
+    is ConnectException.OpenFailed -> UiText(R.string.error_open_failed)
+    is PtpTransportException -> UiText(R.string.error_disconnected)
+    is PtpProtocolException -> UiText(R.string.error_protocol)
+    is PtpResponseException -> UiText(R.string.error_response, Ptp.responseName(error.code))
+    is TooManyFailuresException -> UiText.plural(R.plurals.error_too_many_failures, error.failures, error.failures)
+    else -> UiText(R.string.error_generic, error.message ?: error.javaClass.simpleName)
 }
 
-/** Why a setting is locked, in the user's language. */
-@Composable
-fun lockMessage(lock: Lock): String = when (lock) {
-    Lock.ReadOnly -> stringResource(R.string.lock_read_only)
-    Lock.Unreadable -> stringResource(R.string.lock_unreadable)
-    is Lock.ModeDial -> stringResource(
+/** Why a setting is locked. */
+fun describeLock(lock: Lock): UiText = when (lock) {
+    Lock.ReadOnly -> UiText(R.string.lock_read_only)
+    Lock.Unreadable -> UiText(R.string.lock_unreadable)
+    is Lock.ModeDial -> UiText(
         R.string.lock_mode_dial,
         ExposureMode.shortName(lock.mode),
-        stringResource(
+        UiText(
             when (lock.kind) {
                 Kind.APERTURE -> R.string.lock_use_a_m
                 Kind.SHUTTER -> R.string.lock_use_s_m
@@ -35,3 +53,11 @@ fun lockMessage(lock: Lock): String = when (lock) {
         ),
     )
 }
+
+fun kindName(kind: Kind): UiText = UiText(
+    when (kind) {
+        Kind.APERTURE -> R.string.kind_aperture
+        Kind.SHUTTER -> R.string.kind_shutter
+        Kind.ISO -> R.string.kind_iso
+    },
+)

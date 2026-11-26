@@ -35,7 +35,8 @@ import androidx.compose.ui.unit.dp
 import dev.shashinki.app.R
 import dev.shashinki.app.data.AttachedCamera
 import dev.shashinki.app.data.CameraState
-import dev.shashinki.app.ui.errorMessage
+import dev.shashinki.app.ui.describeError
+import dev.shashinki.app.ui.resolve
 import dev.shashinki.app.ui.theme.ShashinkiTheme
 import dev.shashinki.ptp.android.UsbMode
 
@@ -107,7 +108,7 @@ fun ConnectScreen(
                         Message(
                             icon = Icons.Filled.Warning,
                             title = stringResource(R.string.connect_failed_title),
-                            body = errorMessage(state.error),
+                            body = describeError(state.error).resolve(),
                         )
                         Button(onClick = onRetry) { Text(stringResource(R.string.retry)) }
                     }

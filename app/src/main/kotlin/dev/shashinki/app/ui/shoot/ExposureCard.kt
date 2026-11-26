@@ -39,7 +39,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.shashinki.app.R
-import dev.shashinki.app.ui.lockMessage
+import dev.shashinki.app.ui.describeLock
+import dev.shashinki.app.ui.kindName
+import dev.shashinki.app.ui.resolve
 import dev.shashinki.ptp.nikon.Exposure
 import dev.shashinki.ptp.nikon.ExposureFormat
 import dev.shashinki.ptp.nikon.Kind
@@ -105,7 +107,7 @@ fun ExposureCard(
 
 @Composable
 private fun SettingRow(setting: Setting, pending: Long?, onStep: (Int) -> Unit, onPick: () -> Unit) {
-    val label = stringResource(kindLabel(setting.kind))
+    val label = kindName(setting.kind).resolve()
     val text = when {
         !setting.supported -> stringResource(R.string.setting_unavailable)
         pending != null -> ExposureFormat.format(setting.code, pending)
@@ -146,7 +148,7 @@ private fun SettingRow(setting: Setting, pending: Long?, onStep: (Int) -> Unit, 
                 Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(14.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(
-                    lockMessage(lock),
+                    describeLock(lock).resolve(),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -161,7 +163,7 @@ private fun ValuePicker(setting: Setting, selected: Long, onPick: (Long) -> Unit
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = (values.indexOf(selected) - 3).coerceAtLeast(0))
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(kindLabel(setting.kind))) },
+        title = { Text(kindName(setting.kind).resolve()) },
         text = {
             LazyColumn(state = listState, modifier = Modifier.heightIn(max = 400.dp)) {
                 items(values) { v ->
@@ -182,10 +184,4 @@ private fun ValuePicker(setting: Setting, selected: Long, onPick: (Long) -> Unit
         confirmButton = {},
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) } },
     )
-}
-
-internal fun kindLabel(kind: Kind): Int = when (kind) {
-    Kind.APERTURE -> R.string.kind_aperture
-    Kind.SHUTTER -> R.string.kind_shutter
-    Kind.ISO -> R.string.kind_iso
 }
