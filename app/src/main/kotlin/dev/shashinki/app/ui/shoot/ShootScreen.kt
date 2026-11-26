@@ -37,6 +37,7 @@ fun ShootScreen(
     onRefresh: () -> Unit,
     onDisconnect: () -> Unit,
     modifier: Modifier = Modifier,
+    interval: @Composable () -> Unit = {},
 ) {
     val info = state.info
     Scaffold(
@@ -76,7 +77,12 @@ fun ShootScreen(
                 onStep = onStep,
                 onSelect = onSelect,
             )
-            CaptureCard(capturing = state.capturing, enabled = state.exposure != null, onCapture = onCapture)
+            CaptureCard(
+                capturing = state.capturing && !state.intervalRunning,
+                enabled = state.exposure != null && !state.intervalRunning,
+                onCapture = onCapture,
+            )
+            interval()
         }
     }
 }

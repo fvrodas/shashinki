@@ -6,6 +6,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.shashinki.app.data.CameraInfo
 import dev.shashinki.app.data.CameraRepository
 import dev.shashinki.app.data.CameraState
+import dev.shashinki.app.data.IntervalController
 import dev.shashinki.ptp.nikon.CaptureResult
 import dev.shashinki.ptp.nikon.Exposure
 import dev.shashinki.ptp.nikon.ExposureException
@@ -34,6 +35,8 @@ data class ShootUiState(
     val capturing: Boolean = false,
     /** The last aperture change was refused: show the lens-ring hint. */
     val apertureHint: Boolean = false,
+    /** An interval run is active: single shots are blocked. */
+    val intervalRunning: Boolean = false,
 )
 
 /** One-off messages for the snackbar. */
@@ -44,7 +47,10 @@ sealed interface ShootMessage {
 }
 
 @HiltViewModel
-class ShootViewModel @Inject constructor(private val repository: CameraRepository) : ViewModel() {
+class ShootViewModel @Inject constructor(
+    private val repository: CameraRepository,
+    private val interval: IntervalController,
+) : ViewModel() {
     private val pending = MutableStateFlow<Map<Kind, Long>>(emptyMap())
     private val apertureHint = MutableStateFlow(false)
     private val applyJobs = mutableMapOf<Kind, Job>()
@@ -52,15 +58,17 @@ class ShootViewModel @Inject constructor(private val repository: CameraRepositor
 
     val messages: Flow<ShootMessage> = _messages.receiveAsFlow()
 
-    val state: StateFlow<ShootUiState> = combine(repository.state, pending, apertureHint) { camera, pending, hint ->
-        val connected = camera as? CameraState.Connected
-        ShootUiState(
-            info = connected?.info,
-            exposure = connected?.exposure,
-            pending = pending,
-            capturing = connected?.busy == true,
-            apertureHint = hint,
-        )
+    val state: StateFlow<ShootUiState> =
+        combine(repository.state, pending, apertureHint, interval.progress) { camera, pending, hint, run ->
+            val connected = camera as? CameraState.Connected
+            ShootUiState(
+                info = connected?.info,
+                exposure = connected?.exposure,
+                pending = pending,
+                capturing = connected?.busy == true,
+                apertureHint = hint,
+                intervalRunning = run.running,
+            )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ShootUiState())
 
     /** Steps [kind] one value up or down; applied after a short pause so repeated taps coalesce. */
@@ -83,13 +91,14 @@ class ShootViewModel @Inject constructor(private val repository: CameraRepositor
     }
 
     fun capture() {
-        if (state.value.capturing) return
+        if (state.value.capturing || interval.isRunning) return
         viewModelScope.launch {
             runReporting { _messages.send(ShootMessage.Captured(repository.capture())) }
         }
     }
 
     fun disconnect() {
+        if (interval.isRunning) interval.stop()
         viewModelScope.launch { repository.disconnect() }
     }
 

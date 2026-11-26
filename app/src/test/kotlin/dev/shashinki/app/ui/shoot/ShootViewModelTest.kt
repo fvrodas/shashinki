@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.newSingleThreadContext
@@ -40,7 +41,7 @@ class ShootViewModelTest {
         Dispatchers.setMain(main)
         val repo = CameraRepository(link, testCameraConfig, scope)
         withTimeout(5_000) { repo.state.first { it is CameraState.Connected && it.exposure != null } }
-        vm = ShootViewModel(repo)
+        vm = ShootViewModel(repo, dev.shashinki.app.data.IntervalController(repo, dev.shashinki.ptp.MonotonicClock.System))
         scope.launch { vm.state.collect {} } // keep the WhileSubscribed state hot
         withTimeout(5_000) { vm.state.first { it.exposure != null } }
         Unit
@@ -49,6 +50,8 @@ class ShootViewModelTest {
     @After
     fun tearDown() {
         scope.cancel()
+        vm.viewModelScope.cancel()
+        runBlocking { kotlinx.coroutines.withContext(main) {} } // drain work queued on the main thread
         Dispatchers.resetMain()
         main.close()
     }

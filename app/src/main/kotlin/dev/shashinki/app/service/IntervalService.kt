@@ -71,6 +71,8 @@ class IntervalService : Service() {
             count = intent.getIntExtra(EXTRA_COUNT, 0),
             delay = intent.getLongExtra(EXTRA_DELAY_MS, 0).milliseconds,
         )
+        // A new run replaces the previous run's summary.
+        getSystemService(android.app.NotificationManager::class.java).cancel(IntervalNotifications.ID_SUMMARY)
         val first = notifications.running(controller.progress.value.copy(plan = plan, current = 1), null, battery())
         if (intent.getBooleanExtra(EXTRA_FOREGROUND, true)) {
             val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0

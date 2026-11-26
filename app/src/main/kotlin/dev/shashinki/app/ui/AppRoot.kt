@@ -1,6 +1,15 @@
 package dev.shashinki.app.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import dev.shashinki.app.ui.shoot.IntervalCard
+import dev.shashinki.app.ui.shoot.IntervalViewModel
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,7 +41,20 @@ fun AppRoot(viewModel: ConnectViewModel = hiltViewModel()) {
 }
 
 @Composable
-private fun ShootRoute(viewModel: ShootViewModel = hiltViewModel()) {
+private fun ShootRoute(viewModel: ShootViewModel = hiltViewModel(), intervalVm: IntervalViewModel = hiltViewModel()) {
+    val interval by intervalVm.state.collectAsStateWithLifecycle()
+    // Ask once for notifications (API 33+) when a run starts; the run works either way.
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { intervalVm.start() }
+    val context = LocalContext.current
+    val startInterval = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            intervalVm.start()
+        }
+    }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val messageText = shootMessageText()
@@ -47,6 +69,16 @@ private fun ShootRoute(viewModel: ShootViewModel = hiltViewModel()) {
         onCapture = viewModel::capture,
         onRefresh = viewModel::refresh,
         onDisconnect = viewModel::disconnect,
+        interval = {
+            IntervalCard(
+                state = interval,
+                onEvery = intervalVm::onEvery,
+                onCount = intervalVm::onCount,
+                onDelay = intervalVm::onDelay,
+                onStart = startInterval,
+                onStop = intervalVm::stop,
+            )
+        },
     )
 }
 

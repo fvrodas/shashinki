@@ -41,6 +41,27 @@
     <string name="capture_confirmed">Photo taken · confirmed</string>
     <string name="capture_unconfirmed">Photo probably taken · no confirmation from the camera</string>
 
+    <!-- Intervalometer card -->
+    <string name="interval_title">Intervalometer</string>
+    <string name="interval_every">Interval</string>
+    <string name="interval_count">Photos</string>
+    <string name="interval_delay">Start delay</string>
+    <string name="interval_fields_hint">Times in seconds or m:ss</string>
+    <string name="interval_total">Total %1$s</string>
+    <string name="interval_start">Start</string>
+    <string name="interval_next_in">Next shot in %1$s</string>
+    <string name="interval_shooting">Shooting…</string>
+    <string name="interval_stats">%1$d taken · %2$d failed · %3$d late</string>
+    <string name="shot_ok">Taken · confirmed</string>
+    <string name="shot_unconfirmed">Taken · not confirmed</string>
+    <string name="shot_failed">Failed</string>
+    <string name="shot_late">late</string>
+    <string name="plan_bad_interval">Enter the interval in seconds or m:ss</string>
+    <string name="plan_bad_count">Enter how many photos to take (at least 1)</string>
+    <string name="plan_bad_delay">Enter the start delay in seconds or m:ss</string>
+    <string name="plan_bulb">The shutter is set to Bulb. Pick a timed shutter speed.</string>
+    <string name="plan_too_short">The interval must be at least %1$s s for this shutter speed</string>
+
     <!-- Interval notifications -->
     <string name="channel_interval">Intervalometer</string>
     <string name="channel_interval_done">Intervalometer finished</string>
