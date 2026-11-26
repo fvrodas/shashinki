@@ -60,7 +60,7 @@
     <string name="interval_start">Start</string>
     <string name="interval_next_in">Next shot in %1$s</string>
     <string name="interval_shooting">Shooting…</string>
-    <string name="interval_stats">%1$d taken · %2$d failed · %3$d late</string>
+    <string name="interval_stats">Taken: %1$d · Failed: %2$d · Late: %3$d</string>
     <string name="shot_ok">Taken · confirmed</string>
     <string name="shot_unconfirmed">Taken · not confirmed</string>
     <string name="shot_failed">Failed</string>

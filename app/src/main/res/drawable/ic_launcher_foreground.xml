@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher foreground: a lens with six aperture blades. Generated geometry; keep it inside the 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#FF1B1B1F" android:fillType="evenOdd" android:pathData="M24.00,54.00 a30,30 0 1,0 60,0 a30,30 0 1,0 -60,0 Z M27.00,54.00 a27,27 0 1,1 54,0 a27,27 0 1,1 -54,0 Z" />
+    <path android:fillColor="#FF1B1B1F" android:pathData="M30.00,54.00 a24.0,24.0 0 1,0 48.00,0 a24.0,24.0 0 1,0 -48.00,0 Z" />
+    <path android:fillColor="#FFF2B705" android:pathData="M63.09,59.25 L54.00,64.50 L44.91,59.25 L44.91,48.75 L54.00,43.50 L63.09,48.75 Z" />
+    <path android:strokeColor="#FFF2B705" android:strokeWidth="1.6" android:strokeLineCap="round" android:pathData="M54.00,64.50 L39.31,72.98 M44.91,59.25 L30.22,50.77 M44.91,48.75 L44.91,31.79 M54.00,43.50 L68.69,35.02 M63.09,48.75 L77.78,57.23 M63.09,59.25 L63.09,76.21" />
+</vector>
