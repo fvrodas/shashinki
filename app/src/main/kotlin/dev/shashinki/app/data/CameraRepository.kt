@@ -114,7 +114,7 @@ class CameraRepository @Inject constructor(
 
     /** Takes one photo. Throws typed capture errors for the UI to show. */
     suspend fun capture(): CaptureResult {
-        val cam = camera ?: throw IllegalStateException("no camera")
+        val cam = camera ?: throw PtpTransportException("camera disconnected")
         val exposure = (state.value as? CameraState.Connected)?.exposure
         updateConnected { it.copy(busy = true) }
         return try {
