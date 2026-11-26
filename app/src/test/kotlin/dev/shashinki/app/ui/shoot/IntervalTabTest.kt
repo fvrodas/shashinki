@@ -1,13 +1,20 @@
 package dev.shashinki.app.ui.shoot
 
 import android.content.Context
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import dev.shashinki.app.R
@@ -28,7 +35,8 @@ import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.seconds
 
 @RunWith(RobolectricTestRunner::class)
-class IntervalCardTest {
+@org.robolectric.annotation.Config(qualifiers = "w411dp-h891dp")
+class IntervalTabTest {
     @get:Rule
     val rule = createComposeRule()
 
@@ -37,31 +45,39 @@ class IntervalCardTest {
     private val plan = IntervalPlan(every = 10.seconds, count = 5, delay = 5.seconds)
 
     private fun show(state: IntervalUiState) = rule.setContent {
+        // The shell scrolls the tab.
         ShashinkiTheme {
-            IntervalCard(
-                state,
-                onEvery = { calls += "every $it" },
-                onCount = { calls += "count $it" },
-                onDelay = { calls += "delay $it" },
-                onStart = { calls += "start" },
-                onStop = { calls += "stop" },
-            )
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                IntervalTab(
+                    state,
+                    exposure = "f/8 · 1/250 · ISO 200",
+                    wide = false,
+                    onEvery = { calls += "every $it" },
+                    onCount = { calls += "count $it" },
+                    onDelay = { calls += "delay $it" },
+                    onStart = { calls += "start" },
+                    onStop = { calls += "stop" },
+                    onNew = { calls += "new" },
+                    goTo = { calls += "go $it" },
+                )
+            }
         }
     }
 
     @Test
     fun validPlanShowsTheTotalAndStarts() {
         show(IntervalUiState(PlanFields("10", "5", "5"), plan))
-        rule.onNodeWithText(context.getString(R.string.interval_total, "0:45")).assertIsDisplayed()
+        rule.onNodeWithText("0:45").assertExists()
         rule.onNodeWithTag("field-every").performTextReplacement("1:30")
-        rule.onNodeWithTag("interval-start").assertIsEnabled().performClick()
-        assertEquals(listOf("every 1:30", "start"), calls)
+        rule.onNodeWithContentDescription(context.getString(R.string.interval_more)).performClick()
+        rule.onNodeWithTag("interval-start").performScrollTo().assertIsEnabled().performClick()
+        assertEquals(listOf("every 1:30", "count 6", "start"), calls)
     }
 
     @Test
     fun problemsAreExplainedAndBlockStarting() {
         show(IntervalUiState(PlanFields("2", "5", "0"), plan, PlanInputProblem.Plan(PlanProblem.IntervalTooShort(2.5.seconds))))
-        rule.onNodeWithText(context.getString(R.string.plan_too_short, "2.5")).assertIsDisplayed()
+        rule.onNodeWithText(context.getString(R.string.plan_too_short, "2.5")).assertExists()
         rule.onNodeWithTag("interval-start").assertIsNotEnabled()
     }
 
@@ -75,12 +91,14 @@ class IntervalCardTest {
             ),
         )
         show(IntervalUiState(PlanFields("10", "5", "5"), plan, progress = progress, nowMs = 10_000))
-        rule.onNodeWithTag("interval-current").assertIsDisplayed()
-        rule.onNodeWithText(context.getString(R.string.notif_shot_of, 3, 5)).assertIsDisplayed()
-        rule.onNodeWithText(context.getString(R.string.interval_next_in, "0:08")).assertIsDisplayed()
-        rule.onNodeWithText(context.getString(R.string.error_out_of_focus)).assertIsDisplayed()
-        rule.onNodeWithTag("field-every").assertIsNotEnabled()
-        rule.onNodeWithTag("interval-stop").performClick()
+        rule.onNodeWithTag("interval-current").assertTextEquals("002 / 005")
+        rule.onNodeWithTag("interval-countdown").assertTextEquals("0:08")
+        rule.onNodeWithText(context.getString(R.string.error_out_of_focus)).assertExists()
+        rule.onNodeWithTag("field-every").assertDoesNotExist()
+        // Stopping asks first.
+        rule.onNodeWithTag("interval-stop").performScrollTo().performClick()
+        assertEquals(emptyList<String>(), calls)
+        rule.onNodeWithTag("confirm-stop").performClick()
         assertEquals(listOf("stop"), calls)
     }
 
@@ -89,6 +107,16 @@ class IntervalCardTest {
         val summary = IntervalSummary(taken = 4, failed = 1, error = CaptureException.StoreFull())
         show(IntervalUiState(PlanFields(), plan, progress = IntervalProgress(plan = plan, summary = summary)))
         rule.onNodeWithTag("interval-summary").assertIsDisplayed()
-        rule.onNodeWithText(context.getString(R.string.error_store_full), substring = true).assertIsDisplayed()
+        rule.onNodeWithText(context.getString(R.string.error_store_full)).assertExists()
+        rule.onNodeWithTag("interval-new").performScrollTo().performClick()
+        assertEquals(listOf("new"), calls)
+    }
+
+    @Test
+    fun aDismissedSummaryShowsThePlanAgain() {
+        val summary = IntervalSummary(taken = 5)
+        show(IntervalUiState(PlanFields(), plan, progress = IntervalProgress(plan = plan, summary = summary), summaryDismissed = true))
+        rule.onNodeWithTag("interval-summary").assertDoesNotExist()
+        rule.onNodeWithTag("field-every").assertExists()
     }
 }

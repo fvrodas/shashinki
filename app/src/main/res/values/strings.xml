@@ -39,7 +39,7 @@
     <string name="disconnect">Eject</string>
     <string name="disconnect_description">Disconnect the camera</string>
     <string name="disconnect_confirm_title">Disconnect camera?</string>
-    <string name="disconnect_confirm_body">This stops the interval run at %1$d of %2$d shots. Photos already on the card are kept.</string>
+    <string name="disconnect_confirm_body">This stops the interval run (shots taken: %1$d of %2$d). Photos already on the card are kept.</string>
     <string name="cancel">Cancel</string>
     <string name="close">Close</string>
     <string name="status_rec">REC %1$03d/%2$03d</string>
@@ -99,17 +99,36 @@
     <string name="settings_plan_note">The intervalometer remembers the last plan you started.</string>
     <string name="done">Done</string>
 
-    <!-- Intervalometer card -->
+    <!-- Intervalometer tab -->
     <string name="interval_title">Intervalometer</string>
-    <string name="interval_every">Interval</string>
-    <string name="interval_count">Photos</string>
+    <string name="interval_every">Interval (every)</string>
+    <string name="interval_count">Number of photos</string>
     <string name="interval_delay">Start delay</string>
-    <string name="interval_fields_hint">Times in seconds or m:ss</string>
-    <string name="interval_total">Total %1$s</string>
-    <string name="interval_start">Start</string>
+    <string name="interval_fields_hint">Seconds (10, 2.5) or m:ss (1:30)</string>
+    <string name="interval_delay_hint">Optional. Seconds or m:ss.</string>
+    <string name="interval_fewer">Fewer photos</string>
+    <string name="interval_more">More photos</string>
+    <string name="interval_total_label">Total time</string>
+    <string name="interval_exposure_label">Exposure</string>
+    <string name="interval_edit_exposure">Edit</string>
+    <string name="interval_start">Start run</string>
     <string name="interval_next_in">Next shot in %1$s</string>
+    <string name="interval_next_label">Next frame in</string>
     <string name="interval_shooting">Shooting…</string>
-    <string name="interval_stats">Taken: %1$d · Failed: %2$d · Late: %3$d</string>
+    <string name="interval_shooting_short">Shoot</string>
+    <string name="interval_frames">Frames</string>
+    <string name="interval_progress">%1$03d / %2$03d</string>
+    <string name="interval_remaining">Remaining</string>
+    <string name="interval_failed">Failed</string>
+    <string name="interval_run_note">Keep the camera connected. Photos are written to the camera\'s card; the run continues with the screen off.</string>
+    <string name="interval_recent">Recent</string>
+    <string name="interval_stop_title">Stop the run?</string>
+    <string name="interval_stop_body">Shots taken: %1$d of %2$d. Photos already on the card are kept.</string>
+    <string name="interval_keep_running">Keep running</string>
+    <string name="interval_taken">Taken</string>
+    <string name="interval_view_log">View log</string>
+    <string name="interval_new">New run</string>
+    <string name="interval_progress_description">Progress: %1$d of %2$d</string>
     <string name="shot_ok">Taken · confirmed</string>
     <string name="shot_unconfirmed">Taken · not confirmed</string>
     <string name="shot_failed">Failed</string>
