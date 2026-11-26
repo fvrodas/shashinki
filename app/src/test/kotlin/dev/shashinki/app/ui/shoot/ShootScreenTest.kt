@@ -117,6 +117,21 @@ class ShootScreenTest {
     }
 
     @Test
+    @org.robolectric.annotation.Config(qualifiers = "w411dp-h891dp")
+    fun phoneShowsOnePane() {
+        show(ShootUiState(info, exposure()))
+        rule.onNodeWithTag("one-pane").assertExists()
+    }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "w891dp-h411dp-land")
+    fun landscapeShowsTwoPanes() {
+        show(ShootUiState(info, exposure()))
+        rule.onNodeWithTag("two-pane").assertExists()
+        rule.onNodeWithTag("shutter").assertIsDisplayed()
+    }
+
+    @Test
     fun untestedModelIsLabelled() {
         show(ShootUiState(info.copy(model = "D2X", verified = false), exposure()))
         rule.onNodeWithText(context.getString(R.string.untested_model)).assertIsDisplayed()

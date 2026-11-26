@@ -1,7 +1,12 @@
 package dev.shashinki.app.ui.shoot
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -20,6 +25,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.shashinki.app.R
@@ -62,14 +68,7 @@ fun ShootScreen(
             )
         },
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
+        val exposureAndCapture: @Composable () -> Unit = {
             ExposureCard(
                 exposure = state.exposure,
                 pending = state.pending,
@@ -82,7 +81,40 @@ fun ShootScreen(
                 enabled = state.exposure != null && !state.intervalRunning,
                 onCapture = onCapture,
             )
-            interval()
+        }
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .consumeWindowInsets(padding),
+        ) {
+            if (maxWidth >= TWO_PANE_MIN_WIDTH) {
+                // Tablets and landscape: Exposure | Intervalometer, each pane scrolling on its own.
+                Row(Modifier.fillMaxSize().testTag("two-pane"), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Pane(Modifier.weight(1f)) { exposureAndCapture() }
+                    Pane(Modifier.weight(1f)) { interval() }
+                }
+            } else {
+                Pane(Modifier.fillMaxSize().testTag("one-pane")) {
+                    exposureAndCapture()
+                    interval()
+                }
+            }
         }
     }
 }
+
+@Composable
+private fun Pane(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier
+            .fillMaxHeight()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        content = content,
+    )
+}
+
+/** From this window width the screen shows two panes (Material's medium width class). */
+private val TWO_PANE_MIN_WIDTH = 600.dp
