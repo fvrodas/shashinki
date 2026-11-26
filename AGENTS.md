@@ -23,9 +23,9 @@ The reference camera is a **Nikon D70 (fw V2.00, PID 0x0406)**. Every protocol f
 
 Work follows the milestones in `ANDROID_PORT_PLAN.md` §11:
 M1 `ptp-core` → M2 `ptp-android` → M3 app Connect/Shoot → M4 IntervalService → M5 polish.
-Update this section when a milestone lands.
+Update this section when a milestone lands. The task list per milestone is in [`docs/TASKS.md`](docs/TASKS.md).
 
-- **M1 `ptp-core`: done** (branch `m1-ptp-core`). Codecs, Session, Exposure, capture, intervalometer and FakeCamera; all 48 JVM tests from plan §10.1 are green.
+- **M1 `ptp-core`: done** (merged into `main`). Codecs, Session, Exposure, capture, intervalometer and FakeCamera; all 48 JVM tests from plan §10.1 are green.
 - M2 `ptp-android`: next. The Android Gradle Plugin isn't in the version catalog yet; add it with the first Android module.
 
 ## Sources of truth

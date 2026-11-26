@@ -1,0 +1,60 @@
+# Milestone tasks
+
+Derived from `ANDROID_PORT_PLAN.md` §11. Each task is one commit; each milestone has its own branch,
+which is merged into `main` when the milestone is done. Tick tasks as they land.
+
+Hardware steps (plan §10.3) need a real D70 and can't be done by an agent alone. They are listed
+per milestone as **manual** checks.
+
+## M1 — `ptp-core` (branch `m1-ptp-core`) ✅
+
+- [x] Gradle wrapper, version catalog, `ptp-core` module
+- [x] Container and dataset codecs
+- [x] Session: txid, mutex, single IO dispatcher, busy retry
+- [x] Exposure model: formatting, nominal shutter, step, match, mode-dial locks
+- [x] NikonCamera: open, readExposure, setExposure, capture, event pump
+- [x] Intervalometer: fixed schedule, late re-anchor, fatal/consecutive stops, graceful stop
+- [x] FakeCamera (emulated D70)
+- [x] All plan §10.1 tests green on the JVM
+
+## M2 — `ptp-android` (branch `m2-ptp-android`)
+
+- [ ] M2.1 Add the Android Gradle Plugin and the `ptp-android` library module (manifest, `nikon_device_filter.xml`)
+- [ ] M2.2 `UsbPtpTransport` bulk path: chunked send, ZLP, header-driven receive, stray-ZLP tolerance, timeouts → typed errors (unit-tested through a `UsbIo` seam)
+- [ ] M2.3 Interrupt event reader: one `UsbRequest`, `requestWait(timeout)`, re-queue, clean close (unit-tested)
+- [ ] M2.4 `CameraDiscovery`: find VID 0x04B0 devices, classify PTP / Mass Storage / other, pick endpoints
+- [ ] M2.5 `UsbPermission`: suspend `requestPermission` with a dynamic receiver (`FLAG_MUTABLE`, `RECEIVER_NOT_EXPORTED`)
+- [ ] M2.6 `CameraConnector`: attach/detach `StateFlow`, `open()` → claim interface → `NikonCamera`
+- [ ] M2.7 Docs: architecture and agent guide updated for M2
+- [ ] Manual: hardware steps 1–4 from a debug build
+
+## M3 — App: Connect and Shoot (branch `m3-app`)
+
+- [ ] M3.1 `app` module: Compose + Material 3 theme, Hilt, `MainActivity`, USB attach intent filter
+- [ ] M3.2 `CameraRepository` + `CameraState`, demo mode with `FakeCamera` (unit-tested)
+- [ ] M3.3 Connect screen + ViewModel: plug-in hint, permission, connecting, Mass Storage, error + retry, demo button
+- [ ] M3.4 Shoot screen exposure card: mode chip, battery, ± rows, value picker, locks, aperture-ring hint
+- [ ] M3.5 Capture button with busy state, result snackbar, "saved on the card" note
+- [ ] M3.6 Error → message mapping in `strings.xml` (plan §9.3)
+- [ ] M3.7 Compose UI tests with the fake camera (Robolectric)
+- [ ] M3.8 Docs update for M3
+- [ ] Manual: hardware steps 1–4 through the real UI
+
+## M4 — Intervalometer service (branch `m4-interval`)
+
+- [ ] M4.1 Interval controller in the repository: `StateFlow<IntervalProgress>`, start/stop, single shots blocked during a run
+- [ ] M4.2 `IntervalService`: foreground (`connectedDevice`), partial wake lock, ongoing notification with Stop, summary notification
+- [ ] M4.3 Intervalometer card: interval / count / delay fields, total duration, validation, Start/Stop, progress, countdown, shot log
+- [ ] M4.4 Detach handling: stop the run, close the camera, show "Camera disconnected"; battery warning below 20%
+- [ ] M4.5 Tests: controller, service lifecycle and wake-lock release (Robolectric), interval UI
+- [ ] M4.6 Docs update for M4
+- [ ] Manual: hardware steps 5–8
+
+## M5 — Polish (branch `m5-polish`)
+
+- [ ] M5.1 Adaptive layout: two panes (Exposure | Intervalometer) on wide windows
+- [ ] M5.2 Settings: keep screen on, vibrate on each shot, default plan (DataStore)
+- [ ] M5.3 App icon (adaptive, monochrome)
+- [ ] M5.4 Release build: R8, signing from an untracked `keystore.properties`, lint clean
+- [ ] M5.5 README and final docs
+- [ ] Manual: hardware step 9, Samsung + Pixel run
