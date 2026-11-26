@@ -15,6 +15,9 @@ internal class ScriptedUsbIo(
 ) : UsbIo {
     val writes = mutableListOf<ByteArray>()
     val reads = ArrayDeque<Any>()
+    /** Interrupt reads, scripted like [reads]. */
+    val interrupts = ArrayDeque<Any>()
+    override var hasInterrupt: Boolean = true
     var failWrites = false
     var closed = false
 
@@ -36,6 +39,18 @@ internal class ScriptedUsbIo(
             else -> error("bad script entry")
         }
 
+    override fun readInterrupt(buffer: ByteArray, timeoutMs: Int): Int = bulkIn(buffer, 0, buffer.size, timeoutMs, interrupts)
+
+    private fun bulkIn(buffer: ByteArray, offset: Int, length: Int, timeoutMs: Int, script: ArrayDeque<Any>): Int =
+        when (val next = script.removeFirstOrNull() ?: 0) {
+            is Int -> next
+            is ByteArray -> {
+                next.copyInto(buffer, offset)
+                next.size
+            }
+            else -> error("bad script entry")
+        }
+
     override fun close() {
         closed = true
     }
@@ -49,7 +64,25 @@ internal class ScriptedUsbIo(
 internal class FakeCameraUsbIo(
     private val camera: FakeCamera,
     private val packetSize: Int = 64,
+    /** Small interrupt packets split event containers, as on some full-speed bodies. */
+    private val interruptPacketSize: Int = 8,
 ) : UsbIo {
+    override val hasInterrupt: Boolean get() = camera.hasEvents
+    private var eventBytes = ByteArray(0)
+    private var eventPos = 0
+
+    override fun readInterrupt(buffer: ByteArray, timeoutMs: Int): Int {
+        if (closed) return -1
+        if (eventPos >= eventBytes.size) {
+            eventBytes = camera.readEvent(timeoutMs)?.encode() ?: return 0
+            eventPos = 0
+        }
+        val n = minOf(interruptPacketSize, eventBytes.size - eventPos)
+        eventBytes.copyInto(buffer, 0, eventPos, eventPos + n)
+        eventPos += n
+        return n
+    }
+
     override val outPacketSize: Int get() = packetSize
     override val inPacketSize: Int get() = packetSize
 
