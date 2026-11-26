@@ -13,6 +13,10 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import dev.shashinki.app.R
 import dev.shashinki.app.data.CameraInfo
+import dev.shashinki.app.data.JournalEntry
+import dev.shashinki.app.data.ShotSource
+import dev.shashinki.app.data.ShotStatus
+import dev.shashinki.ptp.nikon.CaptureException
 import dev.shashinki.app.data.testCameraConfig
 import dev.shashinki.app.ui.theme.ShashinkiTheme
 import dev.shashinki.ptp.nikon.CaptureMethod
@@ -30,6 +34,7 @@ import org.robolectric.RobolectricTestRunner
 import kotlin.test.assertEquals
 
 @RunWith(RobolectricTestRunner::class)
+@org.robolectric.annotation.Config(qualifiers = "w411dp-h891dp")
 class ShootScreenTest {
     @get:Rule
     val rule = createComposeRule()
@@ -118,22 +123,63 @@ class ShootScreenTest {
 
     @Test
     @org.robolectric.annotation.Config(qualifiers = "w411dp-h891dp")
-    fun phoneShowsOnePane() {
+    fun phoneShowsTheTabBar() {
         show(ShootUiState(info, exposure()))
-        rule.onNodeWithTag("one-pane").assertExists()
+        rule.onNodeWithTag("tabbar").assertExists()
+        rule.onNodeWithTag("rail").assertDoesNotExist()
     }
 
     @Test
     @org.robolectric.annotation.Config(qualifiers = "w891dp-h411dp-land")
-    fun landscapeShowsTwoPanes() {
+    fun landscapeShowsTheRailAndTheShutterBesideTheRows() {
         show(ShootUiState(info, exposure()))
-        rule.onNodeWithTag("two-pane").assertExists()
+        rule.onNodeWithTag("rail").assertExists()
         rule.onNodeWithTag("shutter").assertIsDisplayed()
+        rule.onNodeWithTag("value-ISO").assertIsDisplayed()
     }
 
     @Test
     fun untestedModelIsLabelled() {
         show(ShootUiState(info.copy(model = "D2X", verified = false), exposure()))
-        rule.onNodeWithText(context.getString(R.string.untested_model)).assertIsDisplayed()
+        rule.onNodeWithText(context.getString(R.string.untested_model), ignoreCase = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun logTabListsTheJournalAndLeadsBackToControl() {
+        show(ShootUiState(info, exposure()))
+        rule.onNodeWithTag("tab-LOG").performClick()
+        rule.onNodeWithText(context.getString(R.string.log_empty_title)).assertIsDisplayed()
+        rule.onNodeWithText(context.getString(R.string.log_take_photo), ignoreCase = true).performClick()
+        rule.onNodeWithTag("shutter").assertExists()
+    }
+
+    @Test
+    fun journalEntriesAreShownNewestFirst() {
+        val entries = listOf(
+            JournalEntry(2, ShotSource.INTERVAL, 7, 0, "f/8", ShotStatus.FAILED, CaptureException.OutOfFocus()),
+            JournalEntry(1, ShotSource.SINGLE, 0, 0, "f/8", ShotStatus.OK),
+        )
+        show(ShootUiState(info, exposure(), journal = entries))
+        rule.onNodeWithTag("tab-LOG").performClick()
+        rule.onNodeWithText(context.getString(R.string.error_out_of_focus)).assertIsDisplayed()
+        rule.onNodeWithText(context.getString(R.string.tag_interval, 7), ignoreCase = true).assertIsDisplayed()
+        rule.onNodeWithText(context.getString(R.string.shot_ok)).assertIsDisplayed()
+    }
+
+    @Test
+    fun ejectAsksFirstWhileAnIntervalRuns() {
+        show(ShootUiState(info, exposure(), intervalRunning = true, intervalShot = 3, intervalCount = 10))
+        rule.onNodeWithTag("eject").performClick()
+        assertEquals(emptyList<String>(), calls)
+        rule.onNodeWithText(context.getString(R.string.disconnect_confirm_body, 3, 10)).assertIsDisplayed()
+        rule.onNodeWithTag("confirm-eject").performClick()
+        assertEquals(listOf("disconnect"), calls)
+    }
+
+    @Test
+    fun ejectDisconnectsRightAwayWhenIdle() {
+        show(ShootUiState(info, exposure()))
+        rule.onNodeWithTag("eject").performClick()
+        assertEquals(listOf("disconnect"), calls)
     }
 }

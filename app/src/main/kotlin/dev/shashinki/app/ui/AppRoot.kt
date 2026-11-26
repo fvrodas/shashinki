@@ -96,7 +96,7 @@ private fun ShootRoute(
         onRefresh = viewModel::refresh,
         onDisconnect = viewModel::disconnect,
         onSettings = { showSettings = true },
-        interval = {
+        interval = { _, _ ->
             IntervalCard(
                 state = interval,
                 onEvery = intervalVm::onEvery,

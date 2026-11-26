@@ -7,6 +7,7 @@ import dev.shashinki.app.data.CameraInfo
 import dev.shashinki.app.data.CameraRepository
 import dev.shashinki.app.data.CameraState
 import dev.shashinki.app.data.IntervalController
+import dev.shashinki.app.data.JournalEntry
 import dev.shashinki.app.data.ShotFeedback
 import dev.shashinki.app.data.ShotJournal
 import dev.shashinki.app.data.ShotSource
@@ -41,6 +42,11 @@ data class ShootUiState(
     val apertureHint: Boolean = false,
     /** An interval run is active: single shots are blocked. */
     val intervalRunning: Boolean = false,
+    /** Shot number being waited for or taken in the run, and the run's length. */
+    val intervalShot: Int = 0,
+    val intervalCount: Int = 0,
+    /** This session's shots, newest first. */
+    val journal: List<JournalEntry> = emptyList(),
 )
 
 /** One-off messages for the snackbar. */
@@ -65,7 +71,7 @@ class ShootViewModel @Inject constructor(
     val messages: Flow<ShootMessage> = _messages.receiveAsFlow()
 
     val state: StateFlow<ShootUiState> =
-        combine(repository.state, pending, apertureHint, interval.progress) { camera, pending, hint, run ->
+        combine(repository.state, pending, apertureHint, interval.progress, journal.entries) { camera, pending, hint, run, shots ->
             val connected = camera as? CameraState.Connected
             ShootUiState(
                 info = connected?.info,
@@ -74,6 +80,9 @@ class ShootViewModel @Inject constructor(
                 capturing = connected?.busy == true,
                 apertureHint = hint,
                 intervalRunning = run.running,
+                intervalShot = run.current,
+                intervalCount = run.count,
+                journal = shots,
             )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ShootUiState())
 
