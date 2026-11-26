@@ -22,7 +22,7 @@ class SettingsDialogTest {
     fun switchesReflectAndChangeTheSettings() {
         val calls = mutableListOf<String>()
         rule.setContent {
-            ShashinkiTheme(dynamicColor = false) {
+            ShashinkiTheme {
                 SettingsDialog(
                     Settings(keepScreenOn = true, vibrateOnShot = false),
                     onKeepScreenOn = { calls += "screen $it" },

@@ -28,7 +28,7 @@ class ConnectScreenTest {
     private val calls = mutableListOf<String>()
 
     private fun show(state: CameraState) = rule.setContent {
-        ShashinkiTheme(dynamicColor = false) {
+        ShashinkiTheme {
             ConnectScreen(state, onConnect = { calls += "connect" }, onRetry = { calls += "retry" }, onDemo = { calls += "demo" })
         }
     }

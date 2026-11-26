@@ -37,7 +37,7 @@ class IntervalCardTest {
     private val plan = IntervalPlan(every = 10.seconds, count = 5, delay = 5.seconds)
 
     private fun show(state: IntervalUiState) = rule.setContent {
-        ShashinkiTheme(dynamicColor = false) {
+        ShashinkiTheme {
             IntervalCard(
                 state,
                 onEvery = { calls += "every $it" },

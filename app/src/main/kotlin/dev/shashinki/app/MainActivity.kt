@@ -4,6 +4,7 @@ import android.content.Intent
 import android.hardware.usb.UsbManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import dagger.hilt.android.AndroidEntryPoint
@@ -18,7 +19,9 @@ class MainActivity : ComponentActivity() {
     lateinit var repository: CameraRepository
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
+        // The UI is always dark: light system-bar icons on a transparent bar.
+        val bars = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         super.onCreate(savedInstanceState)
         if (intent?.action == UsbManager.ACTION_USB_DEVICE_ATTACHED) repository.refreshDevices()
         setContent {

@@ -145,7 +145,7 @@ private fun Message(icon: ImageVector, title: String, body: String?) {
 @Preview
 @Composable
 private fun ConnectPreview() {
-    ShashinkiTheme(dynamicColor = false) {
+    ShashinkiTheme {
         ConnectScreen(
             CameraState.NeedsPermission(AttachedCamera("k", "D70", UsbMode.PTP, true)),
             onConnect = {}, onRetry = {}, onDemo = {},

@@ -1,53 +1,123 @@
 package dev.shashinki.app.ui.theme
 
-import android.os.Build
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import dev.shashinki.app.R
 
-// Brand fallback when dynamic color isn't available (API < 31): a warm "Nikon yellow" accent.
-private val Amber = Color(0xFFF2B705)
-private val Ink = Color(0xFF1B1B1F)
-
-private val LightColors = lightColorScheme(
-    primary = Color(0xFF6B5800),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFFFE07A),
-    onPrimaryContainer = Color(0xFF211B00),
-    secondary = Color(0xFF665E40),
-    tertiary = Color(0xFF43664E),
+/**
+ * The instrument palette: near-black, hairline rules, one warm accent for the shutter, recording
+ * and errors. Dark only: the app is used in the field, often at night (D30).
+ */
+@Immutable
+data class ShashinkiColors(
+    val bg: Color = Color(0xFF0C0C0C),
+    val surface: Color = Color(0xFF141414),
+    val raise: Color = Color(0xFF1C1C1C),
+    val fg: Color = Color(0xFFECEBE7),
+    val muted: Color = Color(0xFF8F8E89),
+    val dim: Color = Color(0xFF55544F),
+    val rule: Color = Color(0xFF262625),
+    val ruleStrong: Color = Color(0xFF3A3A38),
+    val accent: Color = Color(0xFFFF5B38),
+    val onAccent: Color = Color(0xFF0C0C0C),
+    val ok: Color = Color(0xFF9FD8A4),
 )
 
-private val DarkColors = darkColorScheme(
-    primary = Amber,
-    onPrimary = Color(0xFF382E00),
-    primaryContainer = Color(0xFF514300),
-    onPrimaryContainer = Color(0xFFFFE07A),
-    secondary = Color(0xFFD2C6A1),
-    tertiary = Color(0xFFA9D0B3),
-    background = Ink,
-    surface = Ink,
+val DepartureMono = FontFamily(Font(R.font.departure_mono, FontWeight.Normal))
+
+/** The type scale from the design (sp): 13, 14, 16, 22, 44, 66. Departure Mono has one weight. */
+@Immutable
+data class ShashinkiType(
+    val xs: TextStyle = style(13.sp),
+    val sm: TextStyle = style(14.sp),
+    val md: TextStyle = style(16.sp),
+    val lg: TextStyle = style(22.sp, lineHeight = 1.3f),
+    val xl: TextStyle = style(44.sp, lineHeight = 1.2f),
+    val xxl: TextStyle = style(66.sp, lineHeight = 1.1f),
+    /** Small uppercase labels: section heads, field labels, metadata. */
+    val meta: TextStyle = style(13.sp, spacing = 0.06.em),
 )
+
+private fun style(size: TextUnit, lineHeight: Float = 1.5f, spacing: TextUnit = 0.sp) = TextStyle(
+    fontFamily = DepartureMono,
+    fontWeight = FontWeight.Normal,
+    fontSize = size,
+    lineHeight = size * lineHeight,
+    letterSpacing = spacing,
+)
+
+private val LocalColors = staticCompositionLocalOf { ShashinkiColors() }
+private val LocalType = staticCompositionLocalOf { ShashinkiType() }
+
+/** Design tokens beyond what Material's scheme carries. */
+object Shashinki {
+    val colors: ShashinkiColors
+        @Composable @ReadOnlyComposable get() = LocalColors.current
+    val type: ShashinkiType
+        @Composable @ReadOnlyComposable get() = LocalType.current
+}
+
+/** Square corners everywhere (2 dp). */
+val SquareShape = RoundedCornerShape(2.dp)
 
 @Composable
-fun ShashinkiTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
-    content: @Composable () -> Unit,
-) {
-    val colors = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-        darkTheme -> DarkColors
-        else -> LightColors
+fun ShashinkiTheme(content: @Composable () -> Unit) {
+    val c = ShashinkiColors()
+    val t = ShashinkiType()
+    // Material components that remain (text fields, switches) pick these up.
+    val scheme = darkColorScheme(
+        primary = c.fg,
+        onPrimary = c.bg,
+        primaryContainer = c.raise,
+        onPrimaryContainer = c.fg,
+        secondary = c.muted,
+        onSecondary = c.bg,
+        tertiary = c.ok,
+        background = c.bg,
+        onBackground = c.fg,
+        surface = c.bg,
+        onSurface = c.fg,
+        surfaceVariant = c.surface,
+        onSurfaceVariant = c.muted,
+        surfaceContainer = c.surface,
+        surfaceContainerHigh = c.surface,
+        surfaceContainerHighest = c.raise,
+        outline = c.ruleStrong,
+        outlineVariant = c.rule,
+        error = c.accent,
+        onError = c.onAccent,
+        inverseSurface = c.fg,
+        inverseOnSurface = c.bg,
+    )
+    val typography = Typography(
+        displayLarge = t.xxl, displayMedium = t.xl, displaySmall = t.xl,
+        headlineLarge = t.xl, headlineMedium = t.lg, headlineSmall = t.lg,
+        titleLarge = t.lg, titleMedium = t.md, titleSmall = t.sm,
+        bodyLarge = t.md, bodyMedium = t.sm, bodySmall = t.xs,
+        labelLarge = t.md, labelMedium = t.sm, labelSmall = t.xs,
+    )
+    val shapes = Shapes(
+        extraSmall = SquareShape, small = SquareShape, medium = SquareShape,
+        large = SquareShape, extraLarge = SquareShape,
+    )
+    CompositionLocalProvider(LocalColors provides c, LocalType provides t) {
+        MaterialTheme(colorScheme = scheme, typography = typography, shapes = shapes, content = content)
     }
-    MaterialTheme(colorScheme = colors, content = content)
 }

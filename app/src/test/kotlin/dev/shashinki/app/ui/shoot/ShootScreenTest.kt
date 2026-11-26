@@ -50,7 +50,7 @@ class ShootScreenTest {
     }
 
     private fun show(state: ShootUiState) = rule.setContent {
-        ShashinkiTheme(dynamicColor = false) {
+        ShashinkiTheme {
             ShootScreen(
                 state = state,
                 snackbar = SnackbarHostState(),
