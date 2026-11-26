@@ -33,7 +33,8 @@ class IntervalControllerTest {
     private val fake = link.plug()
     private val repo = CameraRepository(link, testCameraConfig, scope)
     private var feedbacks = 0
-    private val controller = IntervalController(repo, MonotonicClock.System) { feedbacks++ }
+    private val journal = ShotJournal { 0L }
+    private val controller = IntervalController(repo, MonotonicClock.System, { feedbacks++ }, journal)
 
     @After
     fun tearDown() = scope.cancel()
@@ -54,6 +55,8 @@ class IntervalControllerTest {
         assertEquals(listOf(3, 2, 1), p.log.map { it.n })
         assertTrue(p.log.all { it.status == ShotStatus.OK })
         assertEquals(summary, p.summary)
+        assertEquals(listOf(3, 2, 1), journal.entries.value.map { it.index })
+        assertTrue(journal.entries.value.all { it.source == ShotSource.INTERVAL })
     }
 
     @Test

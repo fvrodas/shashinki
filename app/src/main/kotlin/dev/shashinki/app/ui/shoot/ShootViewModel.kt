@@ -7,6 +7,10 @@ import dev.shashinki.app.data.CameraInfo
 import dev.shashinki.app.data.CameraRepository
 import dev.shashinki.app.data.CameraState
 import dev.shashinki.app.data.IntervalController
+import dev.shashinki.app.data.ShotFeedback
+import dev.shashinki.app.data.ShotJournal
+import dev.shashinki.app.data.ShotSource
+import dev.shashinki.app.data.ShotStatus
 import dev.shashinki.ptp.nikon.CaptureResult
 import dev.shashinki.ptp.nikon.Exposure
 import dev.shashinki.ptp.nikon.ExposureException
@@ -50,7 +54,8 @@ sealed interface ShootMessage {
 class ShootViewModel @Inject constructor(
     private val repository: CameraRepository,
     private val interval: IntervalController,
-    private val feedback: dev.shashinki.app.data.ShotFeedback,
+    private val feedback: ShotFeedback,
+    private val journal: ShotJournal = ShotJournal(),
 ) : ViewModel() {
     private val pending = MutableStateFlow<Map<Kind, Long>>(emptyMap())
     private val apertureHint = MutableStateFlow(false)
@@ -95,8 +100,17 @@ class ShootViewModel @Inject constructor(
         if (state.value.capturing || interval.isRunning) return
         viewModelScope.launch {
             runReporting {
-                val result = repository.capture()
+                val result = try {
+                    repository.capture()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    journal.record(ShotSource.SINGLE, 0, ShotStatus.FAILED, state.value.exposure, e)
+                    throw e
+                }
                 feedback.onShot()
+                val status = if (result.confirmed) ShotStatus.OK else ShotStatus.UNCONFIRMED
+                journal.record(ShotSource.SINGLE, 0, status, state.value.exposure)
                 _messages.send(ShootMessage.Captured(result))
             }
         }

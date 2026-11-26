@@ -51,6 +51,7 @@ class IntervalController @Inject constructor(
     private val repository: CameraRepository,
     private val clock: MonotonicClock,
     private val feedback: ShotFeedback,
+    private val journal: ShotJournal = ShotJournal(),
 ) {
     private val _progress = MutableStateFlow(IntervalProgress())
     val progress: StateFlow<IntervalProgress> = _progress.asStateFlow()
@@ -88,20 +89,23 @@ class IntervalController @Inject constructor(
             runInterval(plan, clock, stop) { shoot() }.collect { event ->
                 when (event) {
                     is IntervalEvent.Waiting -> _progress.update { it.copy(current = event.n, nextAtMs = event.nextAtMs) }
-                    is IntervalEvent.Shot -> _progress.update { p ->
+                    is IntervalEvent.Shot -> {
                         val status = when {
                             event.error != null -> ShotStatus.FAILED
                             event.result?.confirmed == true -> ShotStatus.OK
                             else -> ShotStatus.UNCONFIRMED
                         }
-                        p.copy(
-                            current = event.n,
-                            taken = p.taken + if (event.error == null) 1 else 0,
-                            failed = p.failed + if (event.error != null) 1 else 0,
-                            late = p.late + if (event.late) 1 else 0,
-                            nextAtMs = event.nextAtMs,
-                            log = (listOf(ShotLog(event.n, event.atMs, status, event.late, event.error)) + p.log).take(LOG_SIZE),
-                        )
+                        journal.record(ShotSource.INTERVAL, event.n, status, exposureNow(), event.error)
+                        _progress.update { p ->
+                            p.copy(
+                                current = event.n,
+                                taken = p.taken + if (event.error == null) 1 else 0,
+                                failed = p.failed + if (event.error != null) 1 else 0,
+                                late = p.late + if (event.late) 1 else 0,
+                                nextAtMs = event.nextAtMs,
+                                log = (listOf(ShotLog(event.n, event.atMs, status, event.late, event.error)) + p.log).take(LOG_SIZE),
+                            )
+                        }
                     }
                     is IntervalEvent.Finished -> summary = event.summary
                 }
@@ -136,6 +140,8 @@ class IntervalController @Inject constructor(
             }
         }
     }
+
+    private fun exposureNow() = (repository.state.value as? CameraState.Connected)?.exposure
 
     /** Requests a graceful stop: a shot in flight finishes and counts. */
     fun stop() {
