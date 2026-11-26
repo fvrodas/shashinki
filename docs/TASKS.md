@@ -42,15 +42,16 @@ per milestone as **manual** checks.
 - [ ] Manual: hardware steps 1–4 through the real UI (pending: needs the D70)
 - Verified on the Pixel 6a emulator with the demo camera: connect, ISO ± coalescing, capture snackbar
 
-## M4 — Intervalometer service (branch `m4-interval`)
+## M4 — Intervalometer service (branch `m4-interval`) ✅
 
-- [ ] M4.1 Interval controller in the repository: `StateFlow<IntervalProgress>`, start/stop, single shots blocked during a run
-- [ ] M4.2 `IntervalService`: foreground (`connectedDevice`), partial wake lock, ongoing notification with Stop, summary notification
-- [ ] M4.3 Intervalometer card: interval / count / delay fields, total duration, validation, Start/Stop, progress, countdown, shot log
-- [ ] M4.4 Detach handling: stop the run, close the camera, show "Camera disconnected"; battery warning below 20%
-- [ ] M4.5 Tests: controller, service lifecycle and wake-lock release (Robolectric), interval UI
-- [ ] M4.6 Docs update for M4
-- [ ] Manual: hardware steps 5–8
+- [x] M4.1 Interval controller in the repository: `StateFlow<IntervalProgress>`, start/stop, single shots blocked during a run
+- [x] M4.2 `IntervalService`: foreground (`connectedDevice`), partial wake lock, ongoing notification with Stop, summary notification
+- [x] M4.3 Intervalometer card: interval / count / delay fields, total duration, validation, Start/Stop, progress, countdown, shot log
+- [x] M4.4 Detach handling: stop the run, close the camera, show "Camera disconnected"; battery warning below 20%
+- [x] M4.5 Tests: controller, service lifecycle and wake-lock release (Robolectric), interval UI
+- [x] M4.6 Docs update for M4
+- [ ] Manual: hardware steps 5–8 (pending: needs the D70)
+- Verified on the Pixel 6a emulator with the demo camera: 3 s × 10 run, countdown, ongoing notification, summary notification, wake lock released
 
 ## M5 — Polish (branch `m5-polish`)
 

@@ -4,7 +4,7 @@ This document describes how Shashinki is structured and why.
 The behaviour spec, protocol reference and test plan are in [`ANDROID_PORT_PLAN.md`](ANDROID_PORT_PLAN.md); this file doesn't repeat them.
 Agent rules are in [`AGENTS.md`](AGENTS.md).
 
-Status: **`ptp-core` (M1), `ptp-android` (M2) and the app's Connect/Shoot screens (M3) implemented**; the intervalometer service (M4) is next. Keep this file in sync with the code as modules land.
+Status: **M1–M4 implemented**: `ptp-core`, `ptp-android`, the app's Connect/Shoot screens and the intervalometer service. M5 (polish) is next. Keep this file in sync with the code as modules land.
 
 ---
 
@@ -123,12 +123,15 @@ capture confirmed through split interrupt packets. `AndroidUsbIo`, permission an
 | `data/CameraState.kt`, `data/CameraRepository.kt` | Connection state machine and the single owner of `NikonCamera` |
 | `ui/AppRoot.kt` | State-driven screen choice, snackbar wiring |
 | `ui/connect/*` | `ConnectScreen` + `ConnectViewModel` |
-| `ui/shoot/*` | `ShootScreen`, `ExposureCard` (rows, picker, locks, hint), `CaptureCard`, `ShootViewModel` |
+| `ui/shoot/*` | `ShootScreen`, `ExposureCard` (rows, picker, locks, hint, low battery), `CaptureCard`, `ShootViewModel`; `IntervalCard`, `IntervalViewModel`, `DurationText` (`10`, `2.5`, `m:ss` parsing) |
+| `data/IntervalController.kt` | Runs plans, publishes `IntervalProgress`, stops on disconnect |
+| `service/IntervalService.kt`, `service/IntervalNotifications.kt` | Foreground service, wake lock, notifications with Stop |
 | `ui/UiText.kt`, `ui/ErrorMessages.kt` | Typed resource text; error and lock → message mapping |
 | `ui/theme/Theme.kt` | Material 3 with dynamic color and an amber fallback palette |
 
-Tests (28): repository and ViewModel tests on the JVM with `FakeCameraLink` (real `NikonCamera` + `FakeCamera`, real time),
-error-mapping tests, and Robolectric Compose tests of the stateless screens.
+Tests (44): repository, controller and ViewModel tests on the JVM with `FakeCameraLink` (real `NikonCamera` + `FakeCamera`,
+real time), error-mapping and duration-parsing tests, Robolectric Compose tests of the stateless screens, and a Hilt +
+Robolectric test of `IntervalService` (foreground start, wake lock held then released, Stop action, destroy).
 
 ---
 
@@ -243,11 +246,13 @@ UsbManager broadcasts ─► CameraConnector ─► UsbCameraLink (CameraLink) �
                                                                             │    NoCamera | NeedsPermission(camera, denied)
                                                                             │    | Available(camera) | MassStorage(camera)
                                                                             │    | Connecting(name) | Connected(info, exposure, busy)
-                                                                            │    | Failed(error, camera)
-                                                                            └─ StateFlow<IntervalProgress>   (M4)
-                                                                                     ▲ published by IntervalService
-ConnectViewModel / ShootViewModel ◄── collect ── CameraRepository
-IntervalService (foreground, connectedDevice, partial wake lock) ── collects runInterval()   (M4)
+                                                                            │    | Failed(error, camera) | Lost
+                                                                            ▲
+IntervalController (@Singleton) ── runInterval { repository.capture() } ──┘
+   └─ StateFlow<IntervalProgress>  (running, current, taken/failed/late, nextAtMs, log, summary)
+        ▲ run(plan) called from
+IntervalService (foreground connectedDevice + partial wake lock; plain started service in demo mode)
+ConnectViewModel / ShootViewModel / IntervalViewModel ◄── collect ── repository + controller
 ```
 
 - `CameraRepository` is the **only** holder of the `NikonCamera`. ViewModels and the service go through it.
@@ -258,8 +263,15 @@ IntervalService (foreground, connectedDevice, partial wake lock) ── collects
 - The camera is **closed before** the next state is published, so `NoCamera` means the interface is released.
 - `DevicePropChanged` events (e.g. the mode dial turned) trigger a debounced exposure re-read.
 - **Demo mode** opens `FakeCamera` through the real `NikonCamera`, so the whole stack above the transport runs unchanged.
-- `IntervalService` owns the run's lifetime (M4). The UI only observes `IntervalProgress`, so it can be destroyed and reattach later.
-- On `ACTION_USB_DEVICE_DETACHED`: close the camera and set `NoCamera` (M4: also stop the run). Any in-flight `bulkTransfer` returns −1, which becomes a fatal `PtpTransportException`.
+- `IntervalService` owns the run's lifetime: it calls `IntervalController.run(plan)` in its own scope, holds a partial
+  wake lock bounded to plan total + 5 min, shows an ongoing notification (system chronometer countdown, camera battery,
+  **Stop** action) and posts a summary. The UI only observes `IntervalProgress`, so it can be destroyed and reattach later.
+- `IntervalController.run` watches `CameraState`: if the camera leaves `Connected` during a wait, the run stops at once
+  with "camera disconnected" instead of waiting for the next shot to fail. Every 10 shots it re-reads the exposure,
+  which refreshes the camera battery and keeps the USB session active (plan §12 keep-alive).
+- Single shots are blocked while a run is active; exposure changes are allowed (serialized by the session).
+- On `ACTION_USB_DEVICE_DETACHED`: close the camera and set `Lost` ("Camera disconnected"); the run stops as above.
+  Plugging the camera back in reconnects automatically. Any in-flight `bulkTransfer` returns −1, which becomes a fatal `PtpTransportException`.
 
 ### 5.6 App UI
 
@@ -346,6 +358,9 @@ It implements `Transport` + `EventSource` and emulates a D70 at the container le
 | D20 | Screen choice driven by `CameraState`, no Navigation library | Two screens whose visibility *is* the connection state; a back stack would let users navigate to a Shoot screen without a camera | Navigation Compose (plan §3.1) — revisit if Settings (M5) needs a back stack |
 | D21 | Robolectric runs on SDK 34 | Robolectric's SDK 35+ sandboxes need Java 21 and the toolchain is JDK 17 | Moving the whole build to JDK 21 |
 | D22 | `compileSdk` 37.2 (`release(37) { minorApiLevel = 2 }`) | Compose 1.13 requires compiling against 37.1+ | — |
+| D23 | Demo runs use a plain started service, real cameras a `connectedDevice` foreground service | Android 14+ only allows that type with a USB (or similar) permission, which the demo has no device for | `specialUse` type (needs Play justification); `shortService` (3 min limit) |
+| D24 | Exposure re-read every 10 interval shots | Refreshes the battery warning and doubles as the plan's keep-alive without a separate timer | 30 s keep-alive timer |
+| D25 | `CameraState.Lost` after an unplug, cleared by the next attach | "Camera disconnected" (plan §9.3) needs to be visible after the run stops; plain `NoCamera` would hide why | Reusing `Failed` (blocks auto-reconnect) |
 | D16 | `FakeCamera` emulates exposure and capture only (no tone-curve ops) and also refuses ISO changes in scene modes | Curves are out of scope for v1; matches the plan's lock table | Porting the Go fake's curve emulation now |
 
 Add new decisions at the end. Don't rewrite old ones; mark them "superseded by D*n*".
