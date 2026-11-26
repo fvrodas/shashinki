@@ -63,6 +63,23 @@ per milestone as **manual** checks.
 - [ ] Manual: hardware step 9, Samsung + Pixel run (pending: needs the D70)
 - Verified on the emulator: two-pane landscape layout, adaptive icon, R8-minified release build (demo connect + capture)
 
+## Redesign (branch `redesign`)
+
+Applies the UX prototype (dark instrument look, Departure Mono, Control / Interval / Log tabs).
+
+- [x] R1 Departure Mono font and the dark theme tokens
+- [x] R2 Pixel icons (Memory set) as vector drawables, with license notices
+- [x] R3 UI components: buttons, steppers, big fields, sheet, toast, app bar
+- [x] R4 Connect screen
+- [x] R5 Session shot journal (data for the Log tab)
+- [x] R6 Shoot screen as tabs: header with live status, Control tab, Log tab, bottom bar / side rail
+- [x] R7 Interval tab: setup, countdown and progress, stop confirmation, finished summary
+- [x] R8 Settings as a sheet
+- [x] R9 Fixes from the emulator check; docs
+- Verified on the Pixel 6a emulator with the demo camera: portrait and landscape, picker sheet (bottom and side), capture, 2 s × 5 run, summary, log
+- Not adopted from the prototype: Pause/Resume (the intervalometer has no pause), locking exposure during a run (changes
+  stay allowed, as before), file names and card space (nothing is read from the card)
+
 ## Outstanding
 
 - Run the full hardware checklist (plan §10.3) on a D70, then mark the verified facts in `docs/PROTOCOL.md`.

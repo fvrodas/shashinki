@@ -7,7 +7,11 @@ The phone is the USB host; plug the camera in with an OTG cable.
 - **Remote capture**: photos stay on the camera's card
 - **Intervalometer**: N shots, one every T, after an optional delay. It keeps a fixed schedule, runs with the screen off
   (foreground service + wake lock) and stops cleanly from the app or the notification
+- **Session log** of every shot, single or interval
 - **Demo mode** with an emulated D70, so you can try everything without a camera
+
+The UI is a dark, instrument-style design set in [Departure Mono](https://departuremono.com), with Control,
+Interval and Log tabs (a side rail in landscape).
 
 Reference body: **Nikon D70** (firmware V2.00). Other Nikon bodies in PTP mode are detected and marked "untested";
 the code falls back to Nikon's vendor operations where the standard ones are missing.
@@ -62,4 +66,5 @@ The protocol work comes from `nikoncurve`, a Go desktop tool for the same camera
 ## Legal
 
 Shashinki uses only standard PTP and publicly documented Nikon vendor codes. It contains no Nikon software or
-third-party code. Nikon is a trademark of Nikon Corporation; this project is not affiliated with it.
+third-party code. Bundled assets: the Departure Mono font (SIL OFL 1.1) and pixel icons from the Pictogrammers Memory
+set (Apache 2.0); see [`licenses/`](licenses/README.md). Nikon is a trademark of Nikon Corporation; this project is not affiliated with it.
