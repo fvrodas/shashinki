@@ -17,3 +17,4 @@ dependencyResolutionManagement {
 rootProject.name = "shashinki"
 
 include(":ptp-core")
+include(":ptp-android")

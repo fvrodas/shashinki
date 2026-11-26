@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The app decides whether USB host is required; the library only needs it at runtime. -->
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
+</manifest>
