@@ -1,5 +1,6 @@
 package dev.shashinki.app.data
 
+import dev.shashinki.ptp.Ptp
 import dev.shashinki.ptp.PtpProtocolException
 import dev.shashinki.ptp.PtpTransportException
 import dev.shashinki.ptp.nikon.CaptureResult
@@ -9,6 +10,10 @@ import dev.shashinki.ptp.nikon.fake.FakeCamera
 import dev.shashinki.ptp.android.UsbMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,6 +41,7 @@ class CameraRepository @Inject constructor(
     private val lock = Mutex()
     private var camera: NikonCamera? = null
     private var current: AttachedCamera? = null // null while in demo mode
+    private var eventsJob: Job? = null
 
     /** The open camera, for collaborators such as the interval controller. */
     val openCamera: NikonCamera? get() = camera
@@ -175,6 +181,7 @@ class CameraRepository @Inject constructor(
         }
         camera = cam
         current = target
+        eventsJob = watchPropertyChanges(cam)
         val info = CameraInfo(
             model = if (target == null) DEMO_NAME else cam.model,
             verified = cam.knownModel?.verified == true,
@@ -200,6 +207,8 @@ class CameraRepository @Inject constructor(
         val cam = camera
         camera = null
         current = null
+        eventsJob?.cancel()
+        eventsJob = null
         try {
             cam?.close()
         } catch (e: CancellationException) {
@@ -210,10 +219,28 @@ class CameraRepository @Inject constructor(
         _state.value = next
     }
 
+    /** Re-reads the exposure when the camera reports a changed property (e.g. the mode dial was turned). */
+    @OptIn(FlowPreview::class)
+    private fun watchPropertyChanges(cam: NikonCamera): Job = scope.launch {
+        cam.events
+            .filter { it.code == Ptp.EC_DEVICE_PROP_CHANGED }
+            .debounce(PROP_CHANGE_DEBOUNCE_MS)
+            .collect {
+                try {
+                    if (camera === cam) refreshExposure()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // guard() already handled link failures; others just mean a stale display.
+                }
+            }
+    }
+
     private fun updateConnected(transform: (CameraState.Connected) -> CameraState.Connected) =
         _state.update { if (it is CameraState.Connected) transform(it) else it }
 
     companion object {
         const val DEMO_NAME = "D70 (demo)"
+        private const val PROP_CHANGE_DEBOUNCE_MS = 300L
     }
 }

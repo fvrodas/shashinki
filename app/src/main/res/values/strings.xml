@@ -18,6 +18,27 @@
     <string name="connect_failed_title">Couldn\'t connect</string>
     <string name="connect_demo">Try the demo camera</string>
 
+    <!-- Shoot screen -->
+    <string name="refresh">Re-read settings</string>
+    <string name="disconnect">Disconnect</string>
+    <string name="untested_model">Untested model</string>
+    <string name="exposure_title">Exposure</string>
+    <string name="exposure_reading">Reading the camera…</string>
+    <string name="battery_percent">Battery %1$d%%</string>
+    <string name="kind_aperture">Aperture</string>
+    <string name="kind_shutter">Shutter</string>
+    <string name="kind_iso">ISO</string>
+    <string name="setting_unavailable">Not available</string>
+    <string name="aperture_ring_hint">The camera refused the aperture. Lock the lens aperture ring at its minimum aperture (largest f-number).</string>
+    <string name="lock_read_only">Read-only right now</string>
+    <string name="lock_unreadable">Couldn\'t read this setting</string>
+    <string name="lock_mode_dial">Set by the camera in %1$s mode — turn the dial to %2$s</string>
+    <string name="lock_use_a_m">A or M</string>
+    <string name="lock_use_s_m">S or M</string>
+    <string name="lock_use_psam">P, S, A or M</string>
+    <string name="capture_confirmed">Photo taken · confirmed</string>
+    <string name="capture_unconfirmed">Photo probably taken · no confirmation from the camera</string>
+
     <!-- Errors -->
     <string name="error_generic">Something went wrong (%1$s)</string>
 </resources>
