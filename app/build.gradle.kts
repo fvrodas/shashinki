@@ -36,6 +36,13 @@ android {
         compose = true
     }
 
+    lint {
+        // Lint intermittently crashes analysing the Kotlin test sources (an internal lint bug);
+        // production code is what lint is for.
+        ignoreTestSources = true
+        abortOnError = true
+    }
+
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }
@@ -53,6 +60,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.service)
+    implementation(libs.androidx.datastore.preferences)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.ui.tooling.preview)

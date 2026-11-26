@@ -35,13 +35,15 @@ class ShootViewModelTest {
     private val link = FakeCameraLink()
     private val fake = link.plug()
     private lateinit var vm: ShootViewModel
+    private var shotFeedbacks = 0
 
     @Before
     fun setUp() = runBlocking {
         Dispatchers.setMain(main)
         val repo = CameraRepository(link, testCameraConfig, scope)
         withTimeout(5_000) { repo.state.first { it is CameraState.Connected && it.exposure != null } }
-        vm = ShootViewModel(repo, dev.shashinki.app.data.IntervalController(repo, dev.shashinki.ptp.MonotonicClock.System))
+        val feedback = dev.shashinki.app.data.ShotFeedback { shotFeedbacks++ }
+        vm = ShootViewModel(repo, dev.shashinki.app.data.IntervalController(repo, dev.shashinki.ptp.MonotonicClock.System, feedback), feedback)
         scope.launch { vm.state.collect {} } // keep the WhileSubscribed state hot
         withTimeout(5_000) { vm.state.first { it.exposure != null } }
         Unit
@@ -84,6 +86,7 @@ class ShootViewModelTest {
         onMain { vm.capture() }
         val ok = withTimeout(5_000) { vm.messages.first() }
         assertTrue(ok is ShootMessage.Captured && ok.result.confirmed)
+        assertEquals(1, shotFeedbacks)
 
         fake.failCaptures += Ptp.RC_STORE_FULL
         onMain { vm.capture() }

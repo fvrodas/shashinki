@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -43,6 +44,7 @@ fun ShootScreen(
     onRefresh: () -> Unit,
     onDisconnect: () -> Unit,
     modifier: Modifier = Modifier,
+    onSettings: () -> Unit = {},
     interval: @Composable () -> Unit = {},
 ) {
     val info = state.info
@@ -62,6 +64,9 @@ fun ShootScreen(
                 actions = {
                     IconButton(onClick = onRefresh) {
                         Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.refresh))
+                    }
+                    IconButton(onClick = onSettings) {
+                        Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.settings))
                     }
                     TextButton(onClick = onDisconnect) { Text(stringResource(R.string.disconnect)) }
                 },

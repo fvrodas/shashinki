@@ -50,6 +50,7 @@ sealed interface ShootMessage {
 class ShootViewModel @Inject constructor(
     private val repository: CameraRepository,
     private val interval: IntervalController,
+    private val feedback: dev.shashinki.app.data.ShotFeedback,
 ) : ViewModel() {
     private val pending = MutableStateFlow<Map<Kind, Long>>(emptyMap())
     private val apertureHint = MutableStateFlow(false)
@@ -93,7 +94,11 @@ class ShootViewModel @Inject constructor(
     fun capture() {
         if (state.value.capturing || interval.isRunning) return
         viewModelScope.launch {
-            runReporting { _messages.send(ShootMessage.Captured(repository.capture())) }
+            runReporting {
+                val result = repository.capture()
+                feedback.onShot()
+                _messages.send(ShootMessage.Captured(result))
+            }
         }
     }
 

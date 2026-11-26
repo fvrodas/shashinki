@@ -32,7 +32,8 @@ class IntervalControllerTest {
     private val link = FakeCameraLink()
     private val fake = link.plug()
     private val repo = CameraRepository(link, testCameraConfig, scope)
-    private val controller = IntervalController(repo, MonotonicClock.System)
+    private var feedbacks = 0
+    private val controller = IntervalController(repo, MonotonicClock.System) { feedbacks++ }
 
     @After
     fun tearDown() = scope.cancel()
@@ -47,6 +48,7 @@ class IntervalControllerTest {
         val summary = controller.run(IntervalPlan(every = 30.milliseconds, count = 3))
         assertEquals(3, summary.taken)
         assertEquals(3, fake.shots)
+        assertEquals(3, feedbacks)
         val p = controller.progress.value
         assertFalse(p.running)
         assertEquals(listOf(3, 2, 1), p.log.map { it.n })

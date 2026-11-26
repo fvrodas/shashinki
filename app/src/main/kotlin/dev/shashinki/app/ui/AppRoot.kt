@@ -8,7 +8,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalView
 import dev.shashinki.app.ui.shoot.IntervalCard
+import dev.shashinki.app.ui.shoot.SettingsDialog
+import dev.shashinki.app.ui.shoot.SettingsViewModel
 import dev.shashinki.app.ui.shoot.IntervalViewModel
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,8 +48,27 @@ fun AppRoot(viewModel: ConnectViewModel = hiltViewModel()) {
 }
 
 @Composable
-private fun ShootRoute(viewModel: ShootViewModel = hiltViewModel(), intervalVm: IntervalViewModel = hiltViewModel()) {
+private fun ShootRoute(
+    viewModel: ShootViewModel = hiltViewModel(),
+    intervalVm: IntervalViewModel = hiltViewModel(),
+    settingsVm: SettingsViewModel = hiltViewModel(),
+) {
     val interval by intervalVm.state.collectAsStateWithLifecycle()
+    val settings by settingsVm.settings.collectAsStateWithLifecycle()
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+    val view = LocalView.current
+    DisposableEffect(settings.keepScreenOn) {
+        view.keepScreenOn = settings.keepScreenOn
+        onDispose { view.keepScreenOn = false }
+    }
+    if (showSettings) {
+        SettingsDialog(
+            settings = settings,
+            onKeepScreenOn = settingsVm::setKeepScreenOn,
+            onVibrate = settingsVm::setVibrate,
+            onDismiss = { showSettings = false },
+        )
+    }
     // Ask once for notifications (API 33+) when a run starts; the run works either way.
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { intervalVm.start() }
     val context = LocalContext.current
@@ -69,6 +95,7 @@ private fun ShootRoute(viewModel: ShootViewModel = hiltViewModel(), intervalVm: 
         onCapture = viewModel::capture,
         onRefresh = viewModel::refresh,
         onDisconnect = viewModel::disconnect,
+        onSettings = { showSettings = true },
         interval = {
             IntervalCard(
                 state = interval,

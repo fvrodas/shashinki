@@ -50,6 +50,7 @@ data class IntervalProgress(
 class IntervalController @Inject constructor(
     private val repository: CameraRepository,
     private val clock: MonotonicClock,
+    private val feedback: ShotFeedback,
 ) {
     private val _progress = MutableStateFlow(IntervalProgress())
     val progress: StateFlow<IntervalProgress> = _progress.asStateFlow()
@@ -124,6 +125,7 @@ class IntervalController @Inject constructor(
      * which also keeps the camera's USB session active during long, sparse runs.
      */
     private suspend fun shoot() = repository.capture().also {
+        feedback.onShot()
         if (++shots % REFRESH_EVERY == 0) {
             try {
                 repository.refreshExposure()

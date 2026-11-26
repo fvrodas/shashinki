@@ -9,6 +9,8 @@ import dev.shashinki.app.data.CameraRepository
 import dev.shashinki.app.data.CameraState
 import dev.shashinki.app.data.IntervalController
 import dev.shashinki.app.data.IntervalProgress
+import dev.shashinki.app.data.PlanFields
+import dev.shashinki.app.data.SettingsStore
 import dev.shashinki.app.service.IntervalService
 import dev.shashinki.ptp.MonotonicClock
 import dev.shashinki.ptp.nikon.IntervalPlan
@@ -21,11 +23,9 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 import kotlin.time.Duration
-
-/** Text typed in the three plan fields. */
-data class PlanFields(val every: String = "10", val count: String = "10", val delay: String = "0")
 
 /** Why the typed plan can't start. */
 sealed interface PlanInputProblem {
@@ -55,9 +55,11 @@ class IntervalViewModel @Inject constructor(
     private val controller: IntervalController,
     private val repository: CameraRepository,
     private val clock: MonotonicClock,
+    private val settings: SettingsStore,
     @param:ApplicationContext private val context: Context,
 ) : ViewModel() {
-    private val fields = MutableStateFlow(PlanFields())
+    // Starts from the last plan that was run.
+    private val fields = MutableStateFlow(settings.settings.value.lastPlan)
 
     private val ticker = flow {
         while (true) {
@@ -83,6 +85,7 @@ class IntervalViewModel @Inject constructor(
         if (plan == null || problem != null || controller.isRunning) return
         val demo = (repository.state.value as? CameraState.Connected)?.info?.demo == true
         IntervalService.start(context, plan, foreground = !demo)
+        viewModelScope.launch { settings.saveLastPlan(fields.value) }
     }
 
     fun stop() = IntervalService.stop(context)

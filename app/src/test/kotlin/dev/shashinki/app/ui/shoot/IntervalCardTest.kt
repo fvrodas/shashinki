@@ -12,6 +12,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import dev.shashinki.app.R
 import dev.shashinki.app.data.IntervalProgress
+import dev.shashinki.app.data.PlanFields
 import dev.shashinki.app.data.ShotLog
 import dev.shashinki.app.data.ShotStatus
 import dev.shashinki.app.ui.theme.ShashinkiTheme
