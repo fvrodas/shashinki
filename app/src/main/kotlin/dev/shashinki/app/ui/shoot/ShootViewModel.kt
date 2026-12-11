@@ -7,6 +7,11 @@ import dev.shashinki.app.data.CameraInfo
 import dev.shashinki.app.data.CameraRepository
 import dev.shashinki.app.data.CameraState
 import dev.shashinki.app.data.IntervalController
+import dev.shashinki.app.data.JournalEntry
+import dev.shashinki.app.data.ShotFeedback
+import dev.shashinki.app.data.ShotJournal
+import dev.shashinki.app.data.ShotSource
+import dev.shashinki.app.data.ShotStatus
 import dev.shashinki.ptp.nikon.CaptureResult
 import dev.shashinki.ptp.nikon.Exposure
 import dev.shashinki.ptp.nikon.ExposureException
@@ -37,6 +42,11 @@ data class ShootUiState(
     val apertureHint: Boolean = false,
     /** An interval run is active: single shots are blocked. */
     val intervalRunning: Boolean = false,
+    /** Shots finished (taken or failed) in the run, and the run's length. */
+    val intervalDone: Int = 0,
+    val intervalCount: Int = 0,
+    /** This session's shots, newest first. */
+    val journal: List<JournalEntry> = emptyList(),
 )
 
 /** One-off messages for the snackbar. */
@@ -50,7 +60,8 @@ sealed interface ShootMessage {
 class ShootViewModel @Inject constructor(
     private val repository: CameraRepository,
     private val interval: IntervalController,
-    private val feedback: dev.shashinki.app.data.ShotFeedback,
+    private val feedback: ShotFeedback,
+    private val journal: ShotJournal = ShotJournal(),
 ) : ViewModel() {
     private val pending = MutableStateFlow<Map<Kind, Long>>(emptyMap())
     private val apertureHint = MutableStateFlow(false)
@@ -60,7 +71,7 @@ class ShootViewModel @Inject constructor(
     val messages: Flow<ShootMessage> = _messages.receiveAsFlow()
 
     val state: StateFlow<ShootUiState> =
-        combine(repository.state, pending, apertureHint, interval.progress) { camera, pending, hint, run ->
+        combine(repository.state, pending, apertureHint, interval.progress, journal.entries) { camera, pending, hint, run, shots ->
             val connected = camera as? CameraState.Connected
             ShootUiState(
                 info = connected?.info,
@@ -69,6 +80,9 @@ class ShootViewModel @Inject constructor(
                 capturing = connected?.busy == true,
                 apertureHint = hint,
                 intervalRunning = run.running,
+                intervalDone = run.taken + run.failed,
+                intervalCount = run.count,
+                journal = shots,
             )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ShootUiState())
 
@@ -95,8 +109,17 @@ class ShootViewModel @Inject constructor(
         if (state.value.capturing || interval.isRunning) return
         viewModelScope.launch {
             runReporting {
-                val result = repository.capture()
+                val result = try {
+                    repository.capture()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    journal.record(ShotSource.SINGLE, 0, ShotStatus.FAILED, state.value.exposure, e)
+                    throw e
+                }
                 feedback.onShot()
+                val status = if (result.confirmed) ShotStatus.OK else ShotStatus.UNCONFIRMED
+                journal.record(ShotSource.SINGLE, 0, status, state.value.exposure)
                 _messages.send(ShootMessage.Captured(result))
             }
         }

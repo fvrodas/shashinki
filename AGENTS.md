@@ -30,6 +30,7 @@ Update this section when a milestone lands. The task list per milestone is in [`
 - **M3 app Connect/Shoot: done** (merged into `main`). Repository, Connect and Shoot screens, demo mode, error copy; 28 app tests.
 - **M4 intervalometer: done** (merged into `main`). Controller, foreground service, notification with Stop, interval card; 44 app tests.
 - **M5 polish: done** (merged into `main`). Two-pane layout, settings, app icon, release signing, README.
+- **Redesign** (branch `redesign`): dark instrument theme with Departure Mono, Control / Interval / Log tabs, session log. See `docs/TASKS.md`.
 - Outstanding: the hardware checklist (plan §10.3) on a real D70.
 
 ## Sources of truth
@@ -109,7 +110,7 @@ If you couldn't run them (e.g. no device for instrumented tests), say so.
 ## Code conventions
 
 - Kotlin, official code style. Coroutines and `Flow` for async; no RxJava, no callbacks in public APIs.
-- App: Jetpack Compose + Material 3, Hilt (KSP), `StateFlow`-backed ViewModels, stateless screens (`state` + callbacks). Screen choice follows `CameraState` (no Navigation library, D20).
+- App: Jetpack Compose + Material 3 underneath the design's own components (`ui/components`, tokens in `Shashinki.colors` / `Shashinki.type`; use these, not raw Material styling), Hilt (KSP), `StateFlow`-backed ViewModels, stateless screens (`state` + callbacks). Screen choice follows `CameraState` (no Navigation library, D20).
 - Package root: `dev.shashinki` (`dev.shashinki.ptp`, `dev.shashinki.ptp.nikon`, `dev.shashinki.ptp.android`, `dev.shashinki.app`). See `ARCHITECTURE.md` §2.
 - Name PTP constants after the spec (`OC_INITIATE_CAPTURE = 0x100E`) and write codes in hex.
 - Public APIs in `ptp-core` and `ptp-android` get KDoc. Comments explain *why* (quirks, verified behaviour), not *what*.

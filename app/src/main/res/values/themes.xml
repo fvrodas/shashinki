@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Window theme only; Compose draws everything with Material 3. -->
-    <style name="Theme.Shashinki" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- Window theme only; Compose draws everything. Dark so launch shows no white flash. -->
+    <style name="Theme.Shashinki" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/ink</item>
+    </style>
 </resources>

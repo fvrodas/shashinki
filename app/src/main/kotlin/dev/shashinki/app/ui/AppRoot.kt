@@ -13,7 +13,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalView
-import dev.shashinki.app.ui.shoot.IntervalCard
+import dev.shashinki.app.ui.shoot.IntervalTab
+import dev.shashinki.app.ui.shoot.exposureLine
 import dev.shashinki.app.ui.shoot.SettingsDialog
 import dev.shashinki.app.ui.shoot.SettingsViewModel
 import dev.shashinki.app.ui.shoot.IntervalViewModel
@@ -96,14 +97,18 @@ private fun ShootRoute(
         onRefresh = viewModel::refresh,
         onDisconnect = viewModel::disconnect,
         onSettings = { showSettings = true },
-        interval = {
-            IntervalCard(
+        interval = { wide, goTo ->
+            IntervalTab(
                 state = interval,
+                exposure = state.exposure?.let(::exposureLine),
+                wide = wide,
                 onEvery = intervalVm::onEvery,
                 onCount = intervalVm::onCount,
                 onDelay = intervalVm::onDelay,
                 onStart = startInterval,
                 onStop = intervalVm::stop,
+                onNew = intervalVm::dismissSummary,
+                goTo = goTo,
             )
         },
     )

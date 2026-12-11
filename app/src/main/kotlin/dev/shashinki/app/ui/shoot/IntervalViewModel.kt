@@ -14,6 +14,7 @@ import dev.shashinki.app.data.SettingsStore
 import dev.shashinki.app.service.IntervalService
 import dev.shashinki.ptp.MonotonicClock
 import dev.shashinki.ptp.nikon.IntervalPlan
+import dev.shashinki.ptp.nikon.IntervalSummary
 import dev.shashinki.ptp.nikon.PlanProblem
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,7 +46,12 @@ data class IntervalUiState(
     val progress: IntervalProgress = IntervalProgress(),
     /** [MonotonicClock] time, ticking once a second while a run is active, for the countdown. */
     val nowMs: Long = 0,
+    /** The user closed the last run's summary to set up a new run. */
+    val summaryDismissed: Boolean = false,
 ) {
+    /** The finished run's summary to show, if any. */
+    val summary: IntervalSummary? get() = progress.summary?.takeIf { !progress.running && !summaryDismissed }
+
     val total: Duration? get() = plan?.totalDuration
     val canStart: Boolean get() = plan != null && problem == null && !progress.running
 }
@@ -68,10 +74,12 @@ class IntervalViewModel @Inject constructor(
         }
     }
 
+    private val dismissed = MutableStateFlow<IntervalSummary?>(null)
+
     val state: StateFlow<IntervalUiState> =
-        combine(fields, controller.progress, repository.state, ticker) { f, progress, _, now ->
+        combine(fields, controller.progress, repository.state, ticker, dismissed) { f, progress, _, now, gone ->
             val (plan, problem) = parse(f)
-            IntervalUiState(f, plan, problem, progress, now)
+            IntervalUiState(f, plan, problem, progress, now, summaryDismissed = gone != null && gone === progress.summary)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), IntervalUiState())
 
     fun onEvery(text: String) = fields.update { it.copy(every = text) }
@@ -89,6 +97,11 @@ class IntervalViewModel @Inject constructor(
     }
 
     fun stop() = IntervalService.stop(context)
+
+    /** Hides the last run's summary and shows the plan fields again. */
+    fun dismissSummary() {
+        dismissed.value = controller.progress.value.summary
+    }
 
     private fun parse(f: PlanFields): Pair<IntervalPlan?, PlanInputProblem?> {
         val every = parseDurationInput(f.every) ?: return null to PlanInputProblem.BadInterval

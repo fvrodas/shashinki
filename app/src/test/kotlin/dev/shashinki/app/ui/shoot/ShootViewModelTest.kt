@@ -3,6 +3,9 @@ package dev.shashinki.app.ui.shoot
 import dev.shashinki.app.data.CameraRepository
 import dev.shashinki.app.data.CameraState
 import dev.shashinki.app.data.FakeCameraLink
+import dev.shashinki.app.data.ShotJournal
+import dev.shashinki.app.data.ShotSource
+import dev.shashinki.app.data.ShotStatus
 import dev.shashinki.app.data.testCameraConfig
 import dev.shashinki.ptp.Ptp
 import dev.shashinki.ptp.nikon.CaptureException
@@ -36,6 +39,7 @@ class ShootViewModelTest {
     private val fake = link.plug()
     private lateinit var vm: ShootViewModel
     private var shotFeedbacks = 0
+    private val journal = ShotJournal { 1_000L }
 
     @Before
     fun setUp() = runBlocking {
@@ -43,7 +47,7 @@ class ShootViewModelTest {
         val repo = CameraRepository(link, testCameraConfig, scope)
         withTimeout(5_000) { repo.state.first { it is CameraState.Connected && it.exposure != null } }
         val feedback = dev.shashinki.app.data.ShotFeedback { shotFeedbacks++ }
-        vm = ShootViewModel(repo, dev.shashinki.app.data.IntervalController(repo, dev.shashinki.ptp.MonotonicClock.System, feedback), feedback)
+        vm = ShootViewModel(repo, dev.shashinki.app.data.IntervalController(repo, dev.shashinki.ptp.MonotonicClock.System, feedback), feedback, journal)
         scope.launch { vm.state.collect {} } // keep the WhileSubscribed state hot
         withTimeout(5_000) { vm.state.first { it.exposure != null } }
         Unit
@@ -104,5 +108,11 @@ class ShootViewModelTest {
         onMain { vm.capture() }
         val failed = withTimeout(5_000) { vm.messages.first() }
         assertIs<CaptureException.StoreFull>((failed as ShootMessage.Failed).error)
+
+        // Both attempts are in the journal, newest first.
+        val entries = journal.entries.value
+        assertEquals(listOf(ShotStatus.FAILED, ShotStatus.OK), entries.map { it.status })
+        assertTrue(entries.all { it.source == ShotSource.SINGLE })
+        assertEquals("f/8 · 1/250 · ISO 200", entries.last().exposure)
     }
 }
