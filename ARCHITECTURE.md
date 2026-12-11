@@ -118,13 +118,13 @@ capture confirmed through split interrupt packets. `AndroidUsbIo`, permission an
 | Path | Contents |
 |---|---|
 | `ShashinkiApp.kt`, `MainActivity.kt` | Hilt application; single activity (`singleTop`, USB attach intent → `refreshDevices()`) |
-| `di/AppModule.kt` | `@ApplicationScope` scope, `CameraConnector`, `MonotonicClock` (= `AndroidClock`), `NikonCamera.Config`; binds `CameraLink` |
+| `di/AppModule.kt` | `@ApplicationScope` scope, `CameraConnector`, `MonotonicClock` (= `AndroidClock`), `NikonCamera.Config`; binds `CameraLink`, `SettingsStore`, `PresetStore` |
 | `data/CameraLink.kt` | `AttachedCamera`, `CameraLink` seam, `UsbCameraLink` over `CameraConnector` (D19) |
 | `data/CameraState.kt`, `data/CameraRepository.kt` | Connection state machine and the single owner of `NikonCamera` |
 | `ui/AppRoot.kt` | State-driven screen choice, snackbar wiring |
 | `ui/connect/*` | `ConnectScreen` + `ConnectViewModel` |
 | `ui/shoot/*` | `ShootScreen` (header, Control / Interval / Log tabs, bottom bar or side rail), `ControlTab` (rows, picker sheet, locks, hint, shutter), `IntervalTab` (setup, countdown, stop confirmation, summary), `LogTab`, `ShootViewModel`, `IntervalViewModel`, `DurationText` (`10`, `2.5`, `m:ss` parsing) |
-| `ui/components/*` | The design's building blocks: `AppBar`, `InstrumentButton`, `StepButton`, `BigField`, `Sheet`, `Toast`, `Meta`, `Rule`, `Summary` |
+| `ui/components/*` | The design's building blocks: `AppBar`, `InstrumentButton`, `StepButton`, `BigField`, `TextInput`, `CheckRow`, `Sheet`, `Toast`, `Meta`, `Rule`, `Summary` |
 | `data/ShotJournal.kt` | In-memory list of this session's shots (single and interval), newest first, for the Log tab (D32) |
 | `data/IntervalController.kt` | Runs plans, publishes `IntervalProgress`, stops on disconnect |
 | `service/IntervalService.kt`, `service/IntervalNotifications.kt` | Foreground service, wake lock, notifications with Stop |
@@ -133,12 +133,17 @@ capture confirmed through split interrupt packets. `AndroidUsbIo`, permission an
 | `res/font/departure_mono.otf`, `res/drawable/px_*.xml` | Departure Mono (OFL) and pixel icons from the Memory set (Apache-2.0); notices in `licenses/` |
 | `ui/shoot/SettingsDialog.kt`, `ui/shoot/SettingsViewModel.kt` | Settings sheet |
 | `data/Settings.kt`, `data/ShotFeedback.kt` | `SettingsStore` (DataStore), vibration feedback |
+| `data/Preset.kt`, `data/PresetResolver.kt`, `data/PresetStore.kt` | Preset model and built-ins; matching presets to the camera's offered values (D34); `PresetStore` (DataStore + JSON, D35) |
+| `ui/shoot/Lcd.kt` | Camera-style header LCD and its `LcdReadout` formatting (D37) |
+| `ui/shoot/PresetsSheet.kt`, `ui/shoot/PresetsViewModel.kt` | Presets sheet (save form, saved and built-in lists, in-place delete confirm) |
 | `res/mipmap-anydpi/ic_launcher*.xml`, `res/drawable/ic_launcher_*.xml` | Adaptive icon (lens aperture on amber) with a themed monochrome layer |
 
-Tests (55): repository, controller, journal and ViewModel tests on the JVM with `FakeCameraLink` (real `NikonCamera` + `FakeCamera`,
+Tests (77): repository, controller, journal and ViewModel tests on the JVM with `FakeCameraLink` (real `NikonCamera` + `FakeCamera`,
 real time), error-mapping and duration-parsing tests, Robolectric Compose tests of the stateless screens, and a Hilt +
 Robolectric test of `IntervalService` (foreground start, wake lock held then released, Stop action, destroy),
-plus settings persistence, the tab bar / side rail breakpoint and the stop and eject confirmations.
+plus settings persistence, the tab bar / side rail breakpoint and the stop and eject confirmations, and presets
+(matching against the demo body's values, codec and store, ViewModel validation, the sheet), and the header LCD
+(readout formatting, backlight toggle) with frames left read on connect and after each shot.
 
 ---
 
@@ -289,8 +294,12 @@ ConnectViewModel / ShootViewModel / IntervalViewModel ◄── collect ── r
 - Errors and locks become `UiText` (`describeError`, `describeLock`) and are resolved from `strings.xml` (plan §9.3).
 - **Design** (the `redesign` prototype): dark only, Departure Mono everywhere, hairline rules instead of cards,
   uppercase metadata labels, one accent colour for the shutter, recording and errors (D30).
-- **Tabs:** the Shoot screen has Control, Interval and Log tabs held in `rememberSaveable` state (D31). The header shows
-  the model, a live dot (blinking accent and `REC 003/010` during a run) and the camera battery.
+- **Tabs:** the Shoot screen has Control, Interval and Log tabs held in `rememberSaveable` state (D31).
+- **Header LCD** (D37): a camera-style top display under the wordmark and model. It shows shutter, aperture and ISO in
+  pixel digits over ghost `8`s (pending ± values, blinking while written or exposing), and a status line with the mode,
+  PTP, WR (writing) and `INT 003/010` flags, a four-bar battery (blinking below 20%) and frames left. Tapping it
+  toggles an amber backlight (saveable UI state). In landscape it shares the one-line header and the wordmark and model
+  are hidden; the flags give way first when space is short.
 - **Adaptive layout:** below 600 dp, or in portrait, a bottom tab bar; from 600 dp in landscape a side rail, and each tab
   splits into two columns (exposure | shutter, setup | plan, countdown | progress, two-column log). Sheets slide in from
   the bottom in portrait and from the right in landscape.
@@ -300,6 +309,11 @@ ConnectViewModel / ShootViewModel / IntervalViewModel ◄── collect ── r
 - **Settings** (a sheet from the header, stored with DataStore): keep the screen on while shooting (default on),
   vibrate on each shot (`ShotFeedback`, used by single shots and interval runs), and the last started plan, which
   pre-fills the intervalometer fields.
+- **Presets** (a sheet from the Exposure and Intervalometer section heads): save the current exposure and/or interval
+  (every + count; the delay is not part of a preset) under a unique name, apply, or delete with an in-place confirm.
+  Built-ins are listed only if the camera offers all their values; saved presets that don't fit stay listed with Apply
+  disabled and the reason, as do presets whose values the mode dial locks (D34). Applying goes through
+  `ShootViewModel.select` per changed value and `IntervalViewModel.applyPreset`; it is blocked during a run (D36).
 
 ---
 
@@ -391,6 +405,10 @@ It implements `Transport` + `EventSource` and emulates a D70 at the container le
 | D31 | Control / Interval / Log tabs in local saveable state (supersedes D26's two panes; keeps D20) | The prototype's structure; tabs are views of one connected camera, so no back stack is needed | Navigation Compose destinations |
 | D32 | `ShotJournal`: in-memory, process-lifetime log of every shot, recorded by `ShootViewModel` and `IntervalController` | The Log tab lists single and interval shots together; nothing is downloaded, so there are no file names | Persisting the log (DataStore/Room); reading object handles from the camera |
 | D33 | `Sheet` in a `Dialog` window with its own scrim and slide animations | Opens from any composable, handles Back and IME, and becomes a side panel in landscape | `ModalBottomSheet` (no side variant); an overlay hoisted to the screen root |
+| D34 | Presets store exposure as display text (`f/5.6`, `1/250`, `25"`, `ISO 400`) and resolve it with `Setting.match` (6% tolerance) when listed and applied | Raw values differ between bodies (0x500D in 1/10000 s vs 0xD100 num/den); one call both maps to the body's raw value and answers "does this camera offer it?", with no `ptp-core` change | Storing raw values; storing magnitudes behind a new `ptp-core` API |
+| D35 | Saved presets as one JSON string (`org.json`) in their own Preferences DataStore; IDs from `UUID` | A short list that is always read whole; no new dependency or serialization plugin | Proto DataStore; Room; `kotlinx.serialization` |
+| D36 | Presets can't be applied during an interval run; saving and deleting still work | As in the prototype: the interval fields are read-only during a run, and one tap shouldn't change the exposure mid-run (± stays allowed, as before) | Applying only the exposure part during a run |
+| D37 | Header LCD replaces the status line (live dot, `REC`, battery); frames left come from standard GetStorageIDs/GetStorageInfo (FreeSpaceInImages), read on connect, after each shot and on re-read, and treated as a readout only (errors keep the last value) | The prototype's design; frames left is what a photographer checks on the body's own LCD, and the ops are standard PTP (rule 8) | Leaving card space out (the earlier redesign choice); counting shots this session instead |
 
 Add new decisions at the end. Don't rewrite old ones; mark them "superseded by D*n*".
 

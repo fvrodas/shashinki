@@ -9,6 +9,7 @@ import dev.shashinki.ptp.PropDesc
 import dev.shashinki.ptp.PropForm
 import dev.shashinki.ptp.Ptp
 import dev.shashinki.ptp.PtpTransportException
+import dev.shashinki.ptp.StorageInfo
 import dev.shashinki.ptp.Transport
 import dev.shashinki.ptp.decodeValue
 import dev.shashinki.ptp.encodeValue
@@ -35,6 +36,15 @@ public class FakeCamera : Transport, EventSource {
     @Volatile public var shutter: Long = 40
     @Volatile public var iso: Long = 200
     @Volatile public var battery: Long = 80
+
+    /** Pictures that still fit on the card; each shot uses one. */
+    @Volatile public var freeImages: Long = FREE_IMAGES
+
+    /** A card is in the slot (GetStorageIDs reports an empty slot otherwise). */
+    @Volatile public var cardInserted: Boolean = true
+
+    /** Advertises GetStorageIDs and GetStorageInfo. */
+    @Volatile public var storageOps: Boolean = true
 
     /** Photos taken so far. */
     @Volatile public var shots: Int = 0
@@ -121,9 +131,21 @@ public class FakeCamera : Transport, EventSource {
                 val fail = synchronized(failCaptures) { failCaptures.removeFirstOrNull() }
                 if (fail != null) return respond(c, fail)
                 shots++
+                if (freeImages in 1 until StorageInfo.UNKNOWN_IMAGES) freeImages--
                 respond(c, Ptp.RC_OK)
                 emit(Ptp.EC_OBJECT_ADDED, 0x10000L + shots)
                 emit(Ptp.EC_CAPTURE_COMPLETE, c.txId.toUInt().toLong())
+            }
+            Ptp.OC_GET_STORAGE_IDS -> {
+                if (!storageOps) return respond(c, Ptp.RC_OPERATION_NOT_SUPPORTED)
+                respond(c, Ptp.RC_OK, DataWriter().apply { u32Array(listOf(if (cardInserted) STORAGE_ID else EMPTY_SLOT)) }.toByteArray())
+            }
+            Ptp.OC_GET_STORAGE_INFO -> {
+                if (!storageOps) return respond(c, Ptp.RC_OPERATION_NOT_SUPPORTED)
+                if (p.singleOrNull() != STORAGE_ID || !cardInserted) return respond(c, Ptp.RC_STORE_NOT_AVAILABLE)
+                // Roughly 1.2 MB per D70 JPEG Fine frame on a 512 MB card.
+                val info = StorageInfo(0x0004, 0x0002, 0x0000, 512_000_000L, freeImages.coerceAtMost(400_000) * 1_200_000L, freeImages, "", "NIKON D70")
+                respond(c, Ptp.RC_OK, info.encode())
             }
             Nikon.OC_DEVICE_READY ->
                 respond(c, if (deviceReady) Ptp.RC_OK else Ptp.RC_OPERATION_NOT_SUPPORTED)
@@ -174,6 +196,7 @@ public class FakeCamera : Transport, EventSource {
                 ),
             )
             if (deviceReady) add(Nikon.OC_DEVICE_READY)
+            if (storageOps) addAll(listOf(Ptp.OC_GET_STORAGE_IDS, Ptp.OC_GET_STORAGE_INFO))
             if (eventsViaCheck && !noEvents) add(Nikon.OC_CHECK_EVENT)
         },
         events = listOf(Ptp.EC_OBJECT_ADDED, Ptp.EC_CAPTURE_COMPLETE, Ptp.EC_STORE_FULL),
@@ -249,6 +272,12 @@ public class FakeCamera : Transport, EventSource {
     }
 
     public companion object {
+        /** Free images on a fresh fake card. */
+        public const val FREE_IMAGES: Long = 412
+
+        private const val STORAGE_ID = 0x00010001L
+        private const val EMPTY_SLOT = 0x00010000L
+
         /** D70-like value tables. The real lists come from the lens and body. */
         public val APERTURES: List<Long> =
             listOf(350, 400, 450, 500, 560, 630, 710, 800, 900, 1000, 1100, 1300, 1400, 1600, 1800, 2000, 2200)

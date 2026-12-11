@@ -57,7 +57,6 @@ import kotlin.time.Duration.Companion.milliseconds
 @Composable
 fun IntervalTab(
     state: IntervalUiState,
-    exposure: String?,
     wide: Boolean,
     onEvery: (String) -> Unit,
     onCount: (String) -> Unit,
@@ -67,12 +66,13 @@ fun IntervalTab(
     onNew: () -> Unit,
     goTo: (ShootTab) -> Unit,
     modifier: Modifier = Modifier,
+    onPresets: () -> Unit = {},
 ) {
     val progress = state.progress
     var confirmStop by rememberSaveable { mutableStateOf(false) }
     Column(modifier.fillMaxWidth()) {
         SectionHead(stringResource(R.string.interval_title)) {
-            if (exposure != null) Meta(exposure)
+            PresetsButton(onPresets)
         }
         val summary = state.summary
         when {
@@ -99,7 +99,7 @@ fun IntervalTab(
             else -> TwoColumns(
                 wide,
                 first = { Fields(state, onEvery, onCount, onDelay, onStart) },
-                second = { Plan(state, exposure, onStart, goTo) },
+                second = { Plan(state, onStart, goTo) },
             )
         }
     }
@@ -203,14 +203,12 @@ private fun Field(label: String, content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun Plan(state: IntervalUiState, exposure: String?, onStart: () -> Unit, goTo: (ShootTab) -> Unit) {
+private fun Plan(state: IntervalUiState, onStart: () -> Unit, goTo: (ShootTab) -> Unit) {
     Summary {
         SummaryRow(stringResource(R.string.interval_total_label), state.total?.let(::formatClock) ?: "--:--")
         SummaryRow(stringResource(R.string.interval_exposure_label)) {
-            LinkButton(
-                listOfNotNull(exposure, stringResource(R.string.interval_edit_exposure)).joinToString("  "),
-                { goTo(ShootTab.CONTROL) },
-            )
+            // The values are on the header LCD; this only leads to the Control tab.
+            LinkButton(stringResource(R.string.interval_edit_exposure), { goTo(ShootTab.CONTROL) })
         }
     }
     val problem = state.problem

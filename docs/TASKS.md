@@ -80,6 +80,29 @@ Applies the UX prototype (dark instrument look, Departure Mono, Control / Interv
 - Not adopted from the prototype: Pause/Resume (the intervalometer has no pause), locking exposure during a run (changes
   stay allowed, as before), file names and card space (nothing is read from the card)
 
+## Presets (branch `ft/presets`)
+
+Applies the presets part of the UX prototype.
+
+- [x] P1 Preset model, built-ins and matching against the camera's offered values (D34)
+- [x] P2 `PresetStore` on DataStore with a JSON codec (D35)
+- [x] P3 `PresetsViewModel`: lists (built-ins filtered by camera support), save validation, delete, apply
+- [x] P4 Presets sheet, `TextInput` and `CheckRow` components, bookmark and trash icons, Presets buttons in the section heads
+- [x] P5 Tests and docs
+- [ ] Manual: check that presets resolve on a real D70 (0x500D shutter values)
+- Verified on the Pixel 6a emulator with the demo camera: Milky Way hidden (no 25" on the demo body), apply Star trails
+  (exposure and interval), save with CURRENT, persists across restart, delete with confirm
+- Not adopted from the prototype: the exposure line in the Intervalometer head (it's in the plan summary)
+
+### Header LCD
+
+- [x] L1 `ptp-core`: GetStorageIDs / GetStorageInfo (`StorageInfo` dataset, `NikonCamera.freeImages()`), fake card in `FakeCamera`
+- [x] L2 Repository: `framesLeft` read on connect, after each shot and on re-read
+- [x] L3 Camera-style LCD in the header (digits, flags, battery, frames left, backlight); model moves beside the wordmark
+- [x] L4 The capture button, the Intervalometer's Exposure row and the Exposure head (mode) no longer repeat what the LCD shows
+- [ ] Manual: check GetStorageInfo's FreeSpaceInImages on a real D70, then mark it ✅ in `docs/PROTOCOL.md`
+- Verified on the Pixel 6a emulator with the demo camera: portrait and landscape, backlight, 412 → 411 after a shot, `INT 001/010` during a run
+
 ## Outstanding
 
 - Run the full hardware checklist (plan §10.3) on a D70, then mark the verified facts in `docs/PROTOCOL.md`.

@@ -120,4 +120,33 @@ class CodecTest {
             assertEquals(s, DataReader(DataWriter().apply { string(s) }.toByteArray()).string())
         }
     }
+
+    @Test
+    fun `StorageInfo parses the ISO 15740 dataset`() {
+        val w = DataWriter()
+        w.u16(0x0004) // removable RAM
+        w.u16(0x0002) // generic hierarchical
+        w.u16(0x0000) // read-write
+        w.u64(1_024_000_000L)
+        w.u64(512_000_000L)
+        w.u32(412)
+        w.string("CF")
+        w.string("NIKON D70")
+        val info = StorageInfo.parse(w.toByteArray())
+        assertEquals(StorageInfo(0x0004, 0x0002, 0x0000, 1_024_000_000L, 512_000_000L, 412, "CF", "NIKON D70"), info)
+        assertEquals(info, StorageInfo.parse(info.encode()))
+        assertEquals(412L, info.freeImages)
+        assertEquals(null, info.copy(freeSpaceInImages = StorageInfo.UNKNOWN_IMAGES).freeImages)
+    }
+
+    @Test
+    fun `u32 arrays and u64 round-trip`() {
+        val w = DataWriter()
+        w.u32Array(listOf(0x00010001L, 0xFFFFFFFFL))
+        w.u64(Long.MAX_VALUE)
+        val r = DataReader(w.toByteArray())
+        assertEquals(listOf(0x00010001L, 0xFFFFFFFFL), r.u32Array())
+        assertEquals(Long.MAX_VALUE, r.u64())
+        assertFailsWith<PtpProtocolException> { DataReader(byteArrayOf(9, 0, 0, 0)).u32Array() }
+    }
 }

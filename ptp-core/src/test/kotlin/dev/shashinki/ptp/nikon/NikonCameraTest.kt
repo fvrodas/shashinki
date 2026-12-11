@@ -211,4 +211,22 @@ class NikonCameraTest {
         } catch (e: Throwable) {
             e
         }
+
+    @Test
+    fun `free images come from GetStorageInfo and drop after a shot`() = withCamera { cam, f ->
+        assertEquals(FakeCamera.FREE_IMAGES, cam.freeImages())
+        cam.capture()
+        assertEquals(FakeCamera.FREE_IMAGES - 1, cam.freeImages())
+        f.freeImages = 0
+        assertEquals(0L, cam.freeImages())
+    }
+
+    @Test
+    fun `free images are unknown without a card or storage ops`() {
+        withCamera(FakeCamera().apply { cardInserted = false }) { cam, _ -> assertNull(cam.freeImages()) }
+        withCamera(FakeCamera().apply { storageOps = false }) { cam, _ -> assertNull(cam.freeImages()) }
+        withCamera(FakeCamera().apply { freeImages = StorageInfoUnknown }) { cam, _ -> assertNull(cam.freeImages()) }
+    }
 }
+
+private const val StorageInfoUnknown = 0xFFFFFFFFL

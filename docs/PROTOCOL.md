@@ -58,6 +58,12 @@ offset 12 …    payload: up to 5 × u32 params (command/response/event) or the 
     - 0: none
     - 1: range, followed by min, max, step
     - 2: enum, followed by a u16 count and then the values
+- **StorageIDs** (op 0x1004): a u32 array of storage IDs. An ID whose low 16 bits are 0 names an empty slot (ISO 15740 §5.5.2).
+- **StorageInfo** (op 0x1005, param = storage ID), in order (ISO 15740 §5.5.3; not yet checked on the D70):
+  - u16 StorageType, u16 FilesystemType, u16 AccessCapability
+  - u64 MaxCapacity, u64 FreeSpaceInBytes
+  - u32 FreeSpaceInImages (0xFFFFFFFF = not reported)
+  - str StorageDescription, str VolumeLabel
 - Data types: 0x0001 INT8, 0x0002 UINT8, 0x0003 INT16, 0x0004 UINT16, 0x0005 INT32, 0x0006 UINT32. Only integers are needed here.
 - **Set a value:** op 0x1016 with param = prop code. The data phase is the raw value, sized by dataType.
 
@@ -67,6 +73,7 @@ offset 12 …    payload: up to 5 × u32 params (command/response/event) or the 
 |---|---|---|---|
 | Op | 0x1001 | GetDeviceInfo | Supported ops and props |
 | Op | 0x1002 / 0x1003 | Open/CloseSession | |
+| Op | 0x1004 / 0x1005 | GetStorageIDs / GetStorageInfo | Frames left on the card (FreeSpaceInImages) for the LCD. Standard PTP; not yet checked on the D70 |
 | Op | 0x1014 / 0x1015 / 0x1016 | Get PropDesc / Get Value / Set Value | |
 | Op | **0x100E** | InitiateCapture (params 0, 0) | ✅ D70 capture |
 | Op | 0x90C0 | Nikon Capture (param 0xFFFFFFFF) | Fallback if 0x100E is not supported |

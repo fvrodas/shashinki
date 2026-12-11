@@ -5,6 +5,8 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -181,5 +183,27 @@ class ShootScreenTest {
         show(ShootUiState(info, exposure()))
         rule.onNodeWithTag("eject").performClick()
         assertEquals(listOf("disconnect"), calls)
+    }
+
+    @Test
+    fun lcdShowsTheCameraAndTogglesTheBacklight() {
+        show(ShootUiState(info = info, exposure = exposure(), framesLeft = 412, intervalRunning = true, intervalDone = 3, intervalCount = 10))
+        rule.onNodeWithTag("lcd-shutter", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("250", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("412", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("INT 003/010", useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("lcd").assertIsOff().performClick().assertIsOn()
+    }
+
+    @Test
+    fun lcdReadoutFollowsTheCamera() {
+        val r = lcdReadout(ShootUiState(info = info, exposure = exposure { shutter = 300000 }, pending = mapOf(Kind.ISO to 400L), framesLeft = 12_345))
+        assertEquals("30\"", r.shutter)
+        assertEquals("8", r.aperture)
+        assertEquals("400", r.iso) // the pending value, as on the controls
+        assertEquals("M", r.mode)
+        assertEquals(setOf(Kind.ISO), r.writing)
+        assertEquals("12K", r.frames)
+        assertEquals("--", lcdReadout(ShootUiState()).frames)
     }
 }

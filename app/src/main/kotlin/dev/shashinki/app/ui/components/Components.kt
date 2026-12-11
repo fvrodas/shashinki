@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -66,6 +67,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -287,6 +289,86 @@ fun BigField(
             ) { inner() }
         },
     )
+}
+
+/** A single-line text field, left-aligned on the background colour, as for a preset name. */
+@Composable
+fun TextInput(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    error: Boolean = false,
+    maxLength: Int = Int.MAX_VALUE,
+    onDone: (() -> Unit)? = null,
+) {
+    val c = Shashinki.colors
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    BasicTextField(
+        value = value,
+        onValueChange = { onValueChange(it.take(maxLength)) },
+        singleLine = true,
+        interactionSource = source,
+        textStyle = Shashinki.type.md.copy(color = c.fg),
+        cursorBrush = SolidColor(c.accent),
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Text,
+            capitalization = KeyboardCapitalization.Sentences,
+            imeAction = if (onDone != null) ImeAction.Done else ImeAction.Next,
+        ),
+        keyboardActions = KeyboardActions(onDone = { onDone?.invoke() }),
+        modifier = modifier.fillMaxWidth(),
+        decorationBox = { inner ->
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = Hit)
+                    .background(c.bg, SquareShape)
+                    .border(
+                        if (focused || error) 2.dp else 1.dp,
+                        if (focused || error) c.accent else c.ruleStrong,
+                        SquareShape,
+                    )
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) { inner() }
+        },
+    )
+}
+
+/** A square checkbox with a title and an optional muted description. */
+@Composable
+fun CheckRow(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    description: String? = null,
+) {
+    val c = Shashinki.colors
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = Hit)
+            .toggleable(value = checked, role = Role.Checkbox, onValueChange = onCheckedChange)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Box(
+            Modifier
+                .size(20.dp)
+                .background(if (checked) c.fg else Color.Transparent, SquareShape)
+                .border(1.dp, if (checked) c.fg else c.ruleStrong, SquareShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (checked) Box(Modifier.size(8.dp).background(c.bg))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = Shashinki.type.md)
+            if (description != null) Text(description, style = Shashinki.type.xs, color = c.muted)
+        }
+    }
 }
 
 /** The design's toast: inverted, square, above the tab bar. Fed by a [SnackbarHostState]. */

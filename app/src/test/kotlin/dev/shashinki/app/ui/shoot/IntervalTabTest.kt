@@ -50,7 +50,6 @@ class IntervalTabTest {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 IntervalTab(
                     state,
-                    exposure = "f/8 · 1/250 · ISO 200",
                     wide = false,
                     onEvery = { calls += "every $it" },
                     onCount = { calls += "count $it" },

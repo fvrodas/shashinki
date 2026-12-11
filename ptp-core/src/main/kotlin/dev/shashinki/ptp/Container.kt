@@ -18,6 +18,8 @@ public object Ptp {
     public const val OC_GET_DEVICE_INFO: Int = 0x1001
     public const val OC_OPEN_SESSION: Int = 0x1002
     public const val OC_CLOSE_SESSION: Int = 0x1003
+    public const val OC_GET_STORAGE_IDS: Int = 0x1004
+    public const val OC_GET_STORAGE_INFO: Int = 0x1005
     public const val OC_INITIATE_CAPTURE: Int = 0x100E
     public const val OC_GET_DEVICE_PROP_DESC: Int = 0x1014
     public const val OC_GET_DEVICE_PROP_VALUE: Int = 0x1015

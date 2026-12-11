@@ -46,6 +46,10 @@ fun AppBar(
     /** Which window edges to pad for; beside a side rail, the start edge is already handled. */
     insetSides: WindowInsetsSides = WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
     actions: @Composable RowScope.() -> Unit = {},
+    /** Small text after the wordmark, such as the camera model. */
+    subtitle: @Composable RowScope.() -> Unit = {},
+    /** Whether the one-line [compact] header still shows the wordmark. */
+    showWordmarkCompact: Boolean = true,
     status: @Composable RowScope.() -> Unit,
 ) {
     Column(
@@ -57,18 +61,25 @@ fun AppBar(
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(24.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Wordmark()
+                // As in the design, landscape drops the wordmark to give the status (the LCD) room.
+                if (showWordmarkCompact) Wordmark()
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     status()
                 }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { subtitle() }
                 actions()
             }
         } else {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Wordmark(Modifier.weight(1f))
+                    Wordmark()
+                    Row(
+                        Modifier.weight(1f).padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) { subtitle() }
                     actions()
                 }
                 Row(

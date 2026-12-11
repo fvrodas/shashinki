@@ -9,7 +9,9 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dev.shashinki.app.data.ApplicationScope
 import dev.shashinki.app.data.CameraLink
+import dev.shashinki.app.data.DataStorePresets
 import dev.shashinki.app.data.DataStoreSettings
+import dev.shashinki.app.data.PresetStore
 import dev.shashinki.app.data.SettingsStore
 import dev.shashinki.app.data.ShotFeedback
 import dev.shashinki.app.data.UsbCameraLink
@@ -55,6 +57,9 @@ abstract class BindingsModule {
 abstract class SettingsModule {
     @Binds
     abstract fun settings(impl: DataStoreSettings): SettingsStore
+
+    @Binds
+    abstract fun presets(impl: DataStorePresets): PresetStore
 
     @Binds
     abstract fun shotFeedback(impl: VibratingShotFeedback): ShotFeedback

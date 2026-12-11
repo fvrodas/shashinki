@@ -14,10 +14,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalView
 import dev.shashinki.app.ui.shoot.IntervalTab
-import dev.shashinki.app.ui.shoot.exposureLine
 import dev.shashinki.app.ui.shoot.SettingsDialog
 import dev.shashinki.app.ui.shoot.SettingsViewModel
 import dev.shashinki.app.ui.shoot.IntervalViewModel
+import dev.shashinki.app.ui.shoot.PresetMessage
+import dev.shashinki.app.ui.shoot.PresetsSheet
+import dev.shashinki.app.ui.shoot.PresetsViewModel
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,8 +55,12 @@ private fun ShootRoute(
     viewModel: ShootViewModel = hiltViewModel(),
     intervalVm: IntervalViewModel = hiltViewModel(),
     settingsVm: SettingsViewModel = hiltViewModel(),
+    presetsVm: PresetsViewModel = hiltViewModel(),
 ) {
     val interval by intervalVm.state.collectAsStateWithLifecycle()
+    val presets by presetsVm.state.collectAsStateWithLifecycle()
+    var showPresets by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(interval.fields) { presetsVm.setPlanFields(interval.fields) }
     val settings by settingsVm.settings.collectAsStateWithLifecycle()
     var showSettings by rememberSaveable { mutableStateOf(false) }
     val view = LocalView.current
@@ -88,6 +94,24 @@ private fun ShootRoute(
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { snackbar.showSnackbar(messageText(it)) }
     }
+    val presetText = presetMessageText()
+    LaunchedEffect(presetsVm) {
+        presetsVm.messages.collect { snackbar.showSnackbar(presetText(it)) }
+    }
+    if (showPresets) {
+        PresetsSheet(
+            state = presets,
+            onApply = { id ->
+                presetsVm.apply(id)?.let { a ->
+                    a.raws.forEach { (kind, raw) -> viewModel.select(kind, raw) }
+                    a.interval?.let { intervalVm.applyPreset(it.every, it.count) }
+                }
+            },
+            onSave = presetsVm::save,
+            onDelete = presetsVm::delete,
+            onDismiss = { showPresets = false },
+        )
+    }
     ShootScreen(
         state = state,
         snackbar = snackbar,
@@ -97,10 +121,10 @@ private fun ShootRoute(
         onRefresh = viewModel::refresh,
         onDisconnect = viewModel::disconnect,
         onSettings = { showSettings = true },
+        onPresets = { showPresets = true },
         interval = { wide, goTo ->
             IntervalTab(
                 state = interval,
-                exposure = state.exposure?.let(::exposureLine),
                 wide = wide,
                 onEvery = intervalVm::onEvery,
                 onCount = intervalVm::onCount,
@@ -109,6 +133,7 @@ private fun ShootRoute(
                 onStop = intervalVm::stop,
                 onNew = intervalVm::dismissSummary,
                 goTo = goTo,
+                onPresets = { showPresets = true },
             )
         },
     )
@@ -124,5 +149,19 @@ private fun shootMessageText(): (ShootMessage) -> String {
                 resources.getString(if (m.result.confirmed) R.string.capture_confirmed else R.string.capture_unconfirmed)
             is ShootMessage.Failed -> describeError(m.error).resolve(resources)
         }
+    }
+}
+
+/** Resolves snackbar text for a preset message. */
+@Composable
+private fun presetMessageText(): (PresetMessage) -> String {
+    val resources = LocalResources.current
+    return { m ->
+        val id = when (m) {
+            is PresetMessage.Saved -> R.string.presets_msg_saved
+            is PresetMessage.Deleted -> R.string.presets_msg_deleted
+            is PresetMessage.Applied -> R.string.presets_msg_applied
+        }
+        resources.getString(id, m.name)
     }
 }

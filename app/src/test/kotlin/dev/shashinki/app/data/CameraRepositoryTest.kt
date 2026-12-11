@@ -7,6 +7,7 @@ import dev.shashinki.ptp.nikon.CaptureException
 import dev.shashinki.ptp.nikon.ExposureException
 import dev.shashinki.ptp.nikon.ExposureMode
 import dev.shashinki.ptp.nikon.Kind
+import dev.shashinki.ptp.nikon.fake.FakeCamera
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -167,5 +168,17 @@ class CameraRepositoryTest {
             true
         }
         assertTrue(failed, "expected an exception")
+    }
+
+    @Test
+    fun `frames left are read on connect and after each shot`() = runBlocking<Unit> {
+        val fake = link.plug()
+        val repo = repository()
+        withTimeout(5_000) { repo.state.first { it is CameraState.Connected && it.framesLeft == FakeCamera.FREE_IMAGES } }
+        repo.capture()
+        withTimeout(5_000) { repo.state.first { (it as? CameraState.Connected)?.framesLeft == FakeCamera.FREE_IMAGES - 1 } }
+        fake.cardInserted = false
+        repo.refreshExposure()
+        withTimeout(5_000) { repo.state.first { it is CameraState.Connected && it.framesLeft == null } }
     }
 }

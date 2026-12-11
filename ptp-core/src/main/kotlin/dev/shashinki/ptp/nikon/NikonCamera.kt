@@ -194,6 +194,23 @@ public class NikonCamera private constructor(
         return session.getDevicePropDesc(code).current
     }
 
+    /**
+     * How many more pictures fit on the card(s), summed over the inserted cards, or `null` if the
+     * camera doesn't support the storage operations, has no card, or doesn't report it.
+     * A refused request also gives `null`: this is only a readout, never a reason to fail.
+     */
+    public suspend fun freeImages(): Long? {
+        if (!info.supportsOp(Ptp.OC_GET_STORAGE_IDS) || !info.supportsOp(Ptp.OC_GET_STORAGE_INFO)) return null
+        return try {
+            // A storage ID whose low 16 bits are zero names an empty slot (ISO 15740 §5.5.2).
+            val ids = session.getStorageIds().filter { it and 0xFFFF != 0L }
+            val known = ids.mapNotNull { session.getStorageInfo(it).freeImages }
+            if (known.isEmpty()) null else known.sum()
+        } catch (_: PtpResponseException) {
+            null
+        }
+    }
+
     // ---- Capture --------------------------------------------------------------------------
 
     /**

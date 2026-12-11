@@ -97,6 +97,7 @@ class CameraRepository @Inject constructor(
             val exposure = cam.readExposure()
             updateConnected { it.copy(exposure = exposure) }
         }
+        refreshFrames(cam)
     }
 
     /** Sets [kind] and re-reads the whole exposure (the mode or other values may follow). */
@@ -121,6 +122,7 @@ class CameraRepository @Inject constructor(
             guard { cam.capture(exposure?.shutter ?: kotlin.time.Duration.ZERO) }
         } finally {
             updateConnected { it.copy(busy = false) }
+            if (camera === cam) refreshFrames(cam)
         }
     }
 
@@ -198,7 +200,24 @@ class CameraRepository @Inject constructor(
             throw e
         } catch (e: Exception) {
             closeLocked(CameraState.Failed(e, target))
+            return
         }
+        refreshFrames(cam)
+    }
+
+    /**
+     * Re-reads the card's free space for the LCD. It's only a readout: a failure keeps the last
+     * value, and a lost link is noticed by the next real operation.
+     */
+    private suspend fun refreshFrames(cam: NikonCamera) {
+        val frames = try {
+            cam.freeImages()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return
+        }
+        updateConnected { it.copy(framesLeft = frames) }
     }
 
     private suspend fun closeCamera(next: CameraState) = lock.withLock { closeLocked(next) }

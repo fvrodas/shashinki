@@ -98,21 +98,36 @@ class IntervalViewModel @Inject constructor(
 
     fun stop() = IntervalService.stop(context)
 
+    /** Fills the interval and count from a preset; the delay is kept. Ignored while a run is active. */
+    fun applyPreset(every: Duration, count: Int) {
+        if (controller.isRunning) return
+        fields.update { it.copy(every = formatPresetEvery(every), count = count.toString()) }
+        dismissSummary()
+    }
+
     /** Hides the last run's summary and shows the plan fields again. */
     fun dismissSummary() {
         dismissed.value = controller.progress.value.summary
     }
 
-    private fun parse(f: PlanFields): Pair<IntervalPlan?, PlanInputProblem?> {
-        val every = parseDurationInput(f.every) ?: return null to PlanInputProblem.BadInterval
-        val count = f.count.trim().toIntOrNull()?.takeIf { it in 1..MAX_COUNT } ?: return null to PlanInputProblem.BadCount
-        val delay = if (f.delay.isBlank()) Duration.ZERO else parseDurationInput(f.delay) ?: return null to PlanInputProblem.BadDelay
-        val plan = IntervalPlan(every, count, delay)
-        return plan to controller.validate(plan)?.let(PlanInputProblem::Plan)
-    }
+    private fun parse(f: PlanFields): Pair<IntervalPlan?, PlanInputProblem?> = parsePlan(f, controller::validate)
 
     private companion object {
         const val TICK_MS = 1_000L
-        const val MAX_COUNT = 99_999
     }
 }
+
+/** Parses the typed fields into a plan, and checks it with [validate] (shutter and Bulb rules). */
+internal fun parsePlan(f: PlanFields, validate: (IntervalPlan) -> PlanProblem?): Pair<IntervalPlan?, PlanInputProblem?> {
+    val every = parseDurationInput(f.every) ?: return null to PlanInputProblem.BadInterval
+    val count = f.count.trim().toIntOrNull()?.takeIf { it in 1..MAX_PLAN_COUNT } ?: return null to PlanInputProblem.BadCount
+    val delay = if (f.delay.isBlank()) Duration.ZERO else parseDurationInput(f.delay) ?: return null to PlanInputProblem.BadDelay
+    val plan = IntervalPlan(every, count, delay)
+    return plan to validate(plan)?.let(PlanInputProblem::Plan)
+}
+
+/** Seconds below a minute (`30`), clock form from one minute (`1:30`), as the field accepts both. */
+internal fun formatPresetEvery(every: Duration): String =
+    if (every.inWholeSeconds < 60) formatSeconds(every) else formatClock(every)
+
+private const val MAX_PLAN_COUNT = 99_999
