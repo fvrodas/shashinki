@@ -41,3 +41,43 @@ fun formatSeconds(d: Duration): String {
 }
 
 private const val MAX_SECONDS = 1_000_000.0
+
+/** Digits a minutes:seconds field holds: `MMSS`, so at most 99:59. */
+const val CLOCK_DIGITS = 4
+
+/** Keeps only digits, at most [CLOCK_DIGITS]; extra digits typed into a full field are ignored. */
+fun clockDigits(text: String): String = text.filter { it in '0'..'9' }.take(CLOCK_DIGITS)
+
+/** Longest time a four-digit field can show: 99:59. */
+private const val MAX_CLOCK_SECONDS = 99L * 60 + 59
+
+/**
+ * Reads the digits of a minutes:seconds field, filled from the right: `30` is 0:30, `130` is 1:30,
+ * `1500` is 15:00. Seconds past 59 carry into minutes (`1580` is 16:20), capped at 99:59.
+ * Returns `null` for no digits or anything that isn't up to four digits.
+ */
+fun parseClockDigits(digits: String): Duration? {
+    if (digits.isEmpty() || digits.length > CLOCK_DIGITS || digits.any { it !in '0'..'9' }) return null
+    val padded = digits.padStart(CLOCK_DIGITS, '0')
+    val total = (padded.take(2).toLong() * 60 + padded.takeLast(2).toLong()).coerceAtMost(MAX_CLOCK_SECONDS)
+    return (total * 1000).milliseconds
+}
+
+/** Rewrites field digits with seconds carried into minutes: `1580` → `1620`, `80` → `120`. Empty stays empty. */
+fun normalizeClockDigits(digits: String): String = parseClockDigits(digits)?.let(::clockDigitsOf) ?: digits
+
+/** The field digits for [d] (whole seconds, rounded up, at most 99:59): 30 s → `30`, 15 min → `1500`. */
+fun clockDigitsOf(d: Duration): String {
+    val total = ((d.inWholeMilliseconds + 999) / 1000).coerceIn(0, MAX_CLOCK_SECONDS)
+    return (total / 60 * 100 + total % 60).toString()
+}
+
+/** Shows field digits as `MM:SS`, e.g. `130` → `01:30`. */
+fun clockMask(digits: String): String {
+    val p = digits.padStart(CLOCK_DIGITS, '0')
+    return p.take(2) + ":" + p.takeLast(2)
+}
+
+/** Converts a field saved in the old free-text form (`10` seconds, `2.5`, `1:30`) to digits, or `""`. */
+fun legacyToClockDigits(text: String): String = parseDurationInput(text)?.let(::clockDigitsOf) ?: ""
+

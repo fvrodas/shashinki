@@ -149,6 +149,54 @@ public data class PropDesc(
     }
 }
 
+/** The StorageInfo dataset (ISO 15740 §5.5.3), returned by GetStorageInfo. */
+public data class StorageInfo(
+    val storageType: Int = 0,
+    val filesystemType: Int = 0,
+    val accessCapability: Int = 0,
+    val maxCapacity: Long = 0,
+    val freeSpaceInBytes: Long = 0,
+    /** Free space in images, or [UNKNOWN_IMAGES] if the device doesn't say. */
+    val freeSpaceInImages: Long = UNKNOWN_IMAGES,
+    val description: String = "",
+    val volumeLabel: String = "",
+) {
+    /** Images that still fit, or `null` if the device doesn't report it. */
+    val freeImages: Long? get() = freeSpaceInImages.takeIf { it != UNKNOWN_IMAGES }
+
+    /** Serializes the dataset (used by the fake camera and tests). */
+    public fun encode(): ByteArray = DataWriter().apply {
+        u16(storageType)
+        u16(filesystemType)
+        u16(accessCapability)
+        u64(maxCapacity)
+        u64(freeSpaceInBytes)
+        u32(freeSpaceInImages)
+        string(description)
+        string(volumeLabel)
+    }.toByteArray()
+
+    public companion object {
+        /** FreeSpaceInImages value meaning "not reported". */
+        public const val UNKNOWN_IMAGES: Long = 0xFFFFFFFFL
+
+        /** Parses a StorageInfo dataset. */
+        public fun parse(bytes: ByteArray): StorageInfo {
+            val r = DataReader(bytes)
+            return StorageInfo(
+                storageType = r.u16(),
+                filesystemType = r.u16(),
+                accessCapability = r.u16(),
+                maxCapacity = r.u64(),
+                freeSpaceInBytes = r.u64(),
+                freeSpaceInImages = r.u32(),
+                description = r.string(),
+                volumeLabel = r.string(),
+            )
+        }
+    }
+}
+
 /** Encodes an integer property value for SetDevicePropValue. */
 public fun encodeValue(dataType: Int, value: Long): ByteArray =
     DataWriter().apply { int(dataType, value) }.toByteArray()
@@ -185,6 +233,19 @@ public class DataReader(private val bytes: ByteArray) {
         for (i in 3 downTo 0) v = (v shl 8) or (bytes[pos + i].toLong() and 0xFF)
         pos += 4
         return v
+    }
+
+    public fun u64(): Long {
+        val lo = u32()
+        val hi = u32()
+        return (hi shl 32) or lo
+    }
+
+    /** A PTP u32 array: u32 count, then the elements. */
+    public fun u32Array(): List<Long> {
+        val n = u32()
+        if (n > remaining / 4) throw PtpProtocolException("array of $n elements exceeds the dataset")
+        return List(n.toInt()) { u32() }
     }
 
     /** A PTP string: u8 character count (including the NUL; 0 = empty), then UTF-16LE units. */
@@ -245,6 +306,16 @@ public class DataWriter {
     public fun u16Array(values: List<Int>) {
         u32(values.size.toLong())
         values.forEach(::u16)
+    }
+
+    public fun u64(v: Long) {
+        u32(v and 0xFFFFFFFFL)
+        u32(v ushr 32)
+    }
+
+    public fun u32Array(values: List<Long>) {
+        u32(values.size.toLong())
+        values.forEach(::u32)
     }
 
     /** Writes an integer of the given PTP data type (truncated to its size). */

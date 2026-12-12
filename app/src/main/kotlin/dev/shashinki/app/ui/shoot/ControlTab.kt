@@ -56,7 +56,6 @@ import dev.shashinki.app.ui.theme.Shashinki
 import dev.shashinki.app.ui.theme.SquareShape
 import dev.shashinki.ptp.nikon.Exposure
 import dev.shashinki.ptp.nikon.ExposureFormat
-import dev.shashinki.ptp.nikon.ExposureMode
 import dev.shashinki.ptp.nikon.Kind
 import dev.shashinki.ptp.nikon.Setting
 
@@ -70,6 +69,7 @@ fun ControlTab(
     onCapture: () -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
+    onPresets: () -> Unit = {},
 ) {
     var picking by rememberSaveable { mutableStateOf<Kind?>(null) }
     val exposure = state.exposure
@@ -83,12 +83,12 @@ fun ControlTab(
     }
     if (wide) {
         Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            Column(Modifier.weight(1.45f)) { ExposureSection(state, onStep, onRefresh, pick = { picking = it }, compact = true) }
+            Column(Modifier.weight(1.45f)) { ExposureSection(state, onStep, onRefresh, onPresets, pick = { picking = it }, compact = true) }
             capture(Modifier.weight(1f))
         }
     } else {
         Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-            Column { ExposureSection(state, onStep, onRefresh, pick = { picking = it }, compact = false) }
+            Column { ExposureSection(state, onStep, onRefresh, onPresets, pick = { picking = it }, compact = false) }
             capture(Modifier)
         }
     }
@@ -108,15 +108,13 @@ private fun ExposureSection(
     state: ShootUiState,
     onStep: (Kind, Int) -> Unit,
     onRefresh: () -> Unit,
+    onPresets: () -> Unit,
     pick: (Kind) -> Unit,
     compact: Boolean,
 ) {
     val exposure = state.exposure
+    // The mode is on the header LCD, so the head only holds the actions.
     SectionHead(stringResource(R.string.exposure_title)) {
-        if (exposure != null) {
-            val mode = exposure.mode?.let(ExposureMode::shortName) ?: exposure.modeText
-            Meta(stringResource(R.string.exposure_mode, mode), Modifier.testTag("mode"))
-        }
         val refresh = stringResource(R.string.refresh_description)
         InstrumentButton(
             stringResource(R.string.refresh),
@@ -124,6 +122,7 @@ private fun ExposureSection(
             Modifier.semantics { contentDescription = refresh },
             style = ButtonStyle.Ghost,
         )
+        PresetsButton(onPresets)
     }
     if (exposure == null) {
         Rule()
@@ -217,6 +216,19 @@ private fun SettingRow(setting: Setting, pending: Long?, compact: Boolean, onSte
     }
 }
 
+/** The section-head key that opens the presets sheet. */
+@Composable
+fun PresetsButton(onClick: () -> Unit) {
+    val description = stringResource(R.string.presets_open)
+    InstrumentButton(
+        stringResource(R.string.presets),
+        onClick,
+        Modifier.semantics { contentDescription = description }.testTag("presets-open"),
+        style = ButtonStyle.Ghost,
+        icon = R.drawable.px_bookmark,
+    )
+}
+
 /** A note with the accent rule on the left, for locks and refusals. */
 @Composable
 fun LockNote(text: String, modifier: Modifier = Modifier) {
@@ -243,8 +255,8 @@ private fun CaptureSection(state: ShootUiState, onCapture: () -> Unit, modifier:
     val (title, sub) = when {
         busy -> stringResource(R.string.capture_busy) to stringResource(R.string.capture_busy_sub)
         state.intervalRunning -> label to stringResource(R.string.capture_interval_sub)
-        else -> label to (state.exposure?.let { exposureLine(it) }?.let { stringResource(R.string.capture_single, it) }
-            ?: stringResource(R.string.capture_single_plain))
+        // The header LCD shows the exposure, so the button doesn't repeat it.
+        else -> label to stringResource(R.string.capture_single_plain)
     }
     val fg = when {
         filled -> c.onAccent
@@ -286,9 +298,9 @@ private fun LastShot(last: JournalEntry?) {
     }
 }
 
-/** `f/8 · 1/250 · ISO 200` from the settings the camera supports. */
+/** `f/8 · 1/250 · ISO 200` from the settings the camera supports, as a preset would save them. */
 internal fun exposureLine(e: Exposure): String =
-    Kind.entries.map { e[it] }.filter { it.supported }.joinToString(" · ") { it.text }
+    Kind.entries.map { e[it] }.filter { it.supported }.joinToString(" · ") { ExposureFormat.format(it.code, it.value) }
 
 @Composable
 private fun ValuePicker(setting: Setting, chosen: Long, onPick: (Long) -> Unit, onDismiss: () -> Unit) {

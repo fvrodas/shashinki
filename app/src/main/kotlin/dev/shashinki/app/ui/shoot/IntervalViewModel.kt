@@ -82,13 +82,15 @@ class IntervalViewModel @Inject constructor(
             IntervalUiState(f, plan, problem, progress, now, summaryDismissed = gone != null && gone === progress.summary)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), IntervalUiState())
 
-    fun onEvery(text: String) = fields.update { it.copy(every = text) }
+    fun onEvery(text: String) = fields.update { it.copy(every = clockDigits(text)) }
 
     fun onCount(text: String) = fields.update { it.copy(count = text) }
 
-    fun onDelay(text: String) = fields.update { it.copy(delay = text) }
+    fun onDelay(text: String) = fields.update { it.copy(delay = clockDigits(text)) }
 
     fun start() {
+        // Start can be tapped without leaving a field: tidy 15:80 into 16:20 before saving the plan.
+        fields.update { it.copy(every = normalizeClockDigits(it.every), delay = normalizeClockDigits(it.delay)) }
         val (plan, problem) = parse(fields.value)
         if (plan == null || problem != null || controller.isRunning) return
         val demo = (repository.state.value as? CameraState.Connected)?.info?.demo == true
@@ -98,21 +100,32 @@ class IntervalViewModel @Inject constructor(
 
     fun stop() = IntervalService.stop(context)
 
+    /** Fills the interval and count from a preset; the delay is kept. Ignored while a run is active. */
+    fun applyPreset(every: Duration, count: Int) {
+        if (controller.isRunning) return
+        fields.update { it.copy(every = clockDigitsOf(every), count = count.toString()) }
+        dismissSummary()
+    }
+
     /** Hides the last run's summary and shows the plan fields again. */
     fun dismissSummary() {
         dismissed.value = controller.progress.value.summary
     }
 
-    private fun parse(f: PlanFields): Pair<IntervalPlan?, PlanInputProblem?> {
-        val every = parseDurationInput(f.every) ?: return null to PlanInputProblem.BadInterval
-        val count = f.count.trim().toIntOrNull()?.takeIf { it in 1..MAX_COUNT } ?: return null to PlanInputProblem.BadCount
-        val delay = if (f.delay.isBlank()) Duration.ZERO else parseDurationInput(f.delay) ?: return null to PlanInputProblem.BadDelay
-        val plan = IntervalPlan(every, count, delay)
-        return plan to controller.validate(plan)?.let(PlanInputProblem::Plan)
-    }
+    private fun parse(f: PlanFields): Pair<IntervalPlan?, PlanInputProblem?> = parsePlan(f, controller::validate)
 
     private companion object {
         const val TICK_MS = 1_000L
-        const val MAX_COUNT = 99_999
     }
 }
+
+/** Parses the typed fields into a plan, and checks it with [validate] (shutter and Bulb rules). */
+internal fun parsePlan(f: PlanFields, validate: (IntervalPlan) -> PlanProblem?): Pair<IntervalPlan?, PlanInputProblem?> {
+    val every = parseClockDigits(f.every) ?: return null to PlanInputProblem.BadInterval
+    val count = f.count.trim().toIntOrNull()?.takeIf { it in 1..MAX_PLAN_COUNT } ?: return null to PlanInputProblem.BadCount
+    val delay = if (f.delay.isBlank()) Duration.ZERO else parseClockDigits(f.delay) ?: return null to PlanInputProblem.BadDelay
+    val plan = IntervalPlan(every, count, delay)
+    return plan to validate(plan)?.let(PlanInputProblem::Plan)
+}
+
+private const val MAX_PLAN_COUNT = 99_999

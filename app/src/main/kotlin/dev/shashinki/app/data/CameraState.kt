@@ -29,6 +29,8 @@ sealed interface CameraState {
         val exposure: Exposure?,
         /** A single shot is in progress. */
         val busy: Boolean = false,
+        /** Pictures that still fit on the card, or `null` if the camera doesn't say (or hasn't yet). */
+        val framesLeft: Long? = null,
     ) : CameraState
 
     /** Opening or talking to the camera failed. [camera] is the device to retry, if any. */

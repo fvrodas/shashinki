@@ -47,6 +47,8 @@ data class ShootUiState(
     val intervalCount: Int = 0,
     /** This session's shots, newest first. */
     val journal: List<JournalEntry> = emptyList(),
+    /** Pictures that still fit on the card, or `null` if unknown. */
+    val framesLeft: Long? = null,
 )
 
 /** One-off messages for the snackbar. */
@@ -83,6 +85,7 @@ class ShootViewModel @Inject constructor(
                 intervalDone = run.taken + run.failed,
                 intervalCount = run.count,
                 journal = shots,
+                framesLeft = connected?.framesLeft,
             )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ShootUiState())
 

@@ -50,7 +50,6 @@ class IntervalTabTest {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 IntervalTab(
                     state,
-                    exposure = "f/8 · 1/250 · ISO 200",
                     wide = false,
                     onEvery = { calls += "every $it" },
                     onCount = { calls += "count $it" },
@@ -68,10 +67,11 @@ class IntervalTabTest {
     fun validPlanShowsTheTotalAndStarts() {
         show(IntervalUiState(PlanFields("10", "5", "5"), plan))
         rule.onNodeWithText("0:45").assertExists()
-        rule.onNodeWithTag("field-every").performTextReplacement("1:30")
+        // Only digits reach the plan; the field shows them as MM:SS.
+        rule.onNodeWithTag("field-every").performTextReplacement("1:30x")
         rule.onNodeWithContentDescription(context.getString(R.string.interval_more)).performClick()
         rule.onNodeWithTag("interval-start").performScrollTo().assertIsEnabled().performClick()
-        assertEquals(listOf("every 1:30", "count 6", "start"), calls)
+        assertEquals(listOf("every 130", "count 6", "start"), calls)
     }
 
     @Test
@@ -118,5 +118,21 @@ class IntervalTabTest {
         show(IntervalUiState(PlanFields(), plan, progress = IntervalProgress(plan = plan, summary = summary), summaryDismissed = true))
         rule.onNodeWithTag("interval-summary").assertDoesNotExist()
         rule.onNodeWithTag("field-every").assertExists()
+    }
+
+    @Test
+    fun timeFieldsShowTheMask() {
+        show(IntervalUiState(PlanFields("1500", "5", "30"), plan))
+        rule.onNodeWithTag("field-every").assertTextEquals("15:00")
+        rule.onNodeWithTag("field-delay").assertTextEquals("00:30")
+    }
+
+    @Test
+    fun leavingATimeFieldCarriesSecondsIntoMinutes() {
+        show(IntervalUiState(PlanFields("1580", "5", "0"), plan))
+        rule.onNodeWithTag("field-every").assertTextEquals("15:80") // as typed, until the field is left
+        rule.onNodeWithTag("field-every").performClick()
+        rule.onNodeWithTag("field-count").performClick()
+        assertEquals(listOf("every 1620"), calls)
     }
 }

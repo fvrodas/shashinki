@@ -27,7 +27,6 @@
     <string name="connect_note">Reference body: Nikon D70. Other Nikon bodies in PTP mode work and are marked untested.</string>
     <string name="status_no_camera">No camera</string>
     <string name="status_connecting">Connecting</string>
-    <string name="status_ptp">%1$s · PTP</string>
 
     <!-- Shoot screen -->
     <string name="tab_control">Control</string>
@@ -42,14 +41,9 @@
     <string name="disconnect_confirm_body">This stops the interval run (shots taken: %1$d of %2$d). Photos already on the card are kept.</string>
     <string name="cancel">Cancel</string>
     <string name="close">Close</string>
-    <string name="status_rec">REC %1$03d/%2$03d</string>
     <string name="untested_model">Untested model</string>
     <string name="exposure_title">Exposure</string>
-    <string name="exposure_mode">Mode %1$s</string>
     <string name="exposure_reading">Reading the camera…</string>
-    <string name="battery_percent">%1$d%%</string>
-    <string name="battery_low">Low %1$d%%</string>
-    <string name="battery_description">Camera battery %1$d%%</string>
     <string name="kind_aperture">Aperture</string>
     <string name="kind_shutter">Shutter</string>
     <string name="kind_iso">ISO</string>
@@ -69,7 +63,6 @@
     <string name="lock_use_s_m">S or M</string>
     <string name="lock_use_psam">P, S, A or M</string>
     <string name="capture">Capture</string>
-    <string name="capture_single">Single frame · %1$s</string>
     <string name="capture_single_plain">Single frame</string>
     <string name="capture_busy">Capturing</string>
     <string name="capture_busy_sub">Waiting for the camera</string>
@@ -96,6 +89,9 @@
     <string name="settings">Settings</string>
     <string name="settings_keep_screen_on">Keep the screen on while shooting</string>
     <string name="settings_vibrate">Vibrate on each shot</string>
+    <string name="settings_camera_details">Camera details</string>
+    <string name="settings_camera_details_read">Read shutter values</string>
+    <string name="settings_camera_details_copy">Copy</string>
     <string name="settings_plan_note">The intervalometer remembers the last plan you started.</string>
     <string name="done">Done</string>
 
@@ -104,8 +100,8 @@
     <string name="interval_every">Interval (every)</string>
     <string name="interval_count">Number of photos</string>
     <string name="interval_delay">Start delay</string>
-    <string name="interval_fields_hint">Seconds (10, 2.5) or m:ss (1:30)</string>
-    <string name="interval_delay_hint">Optional. Seconds or m:ss.</string>
+    <string name="interval_fields_hint">Minutes and seconds: type 30 for 00:30, 1500 for 15:00</string>
+    <string name="interval_delay_hint">Optional. Minutes and seconds, like the interval.</string>
     <string name="interval_fewer">Fewer photos</string>
     <string name="interval_more">More photos</string>
     <string name="interval_total_label">Total time</string>
@@ -134,9 +130,9 @@
     <string name="shot_unconfirmed">Taken · not confirmed</string>
     <string name="shot_failed">Failed</string>
     <string name="shot_late">late</string>
-    <string name="plan_bad_interval">Enter the interval in seconds or m:ss</string>
+    <string name="plan_bad_interval">Enter the interval as MM:SS</string>
     <string name="plan_bad_count">Enter how many photos to take (at least 1)</string>
-    <string name="plan_bad_delay">Enter the start delay in seconds or m:ss</string>
+    <string name="plan_bad_delay">Enter the start delay as MM:SS</string>
     <string name="plan_bulb">The shutter is set to Bulb. Pick a timed shutter speed.</string>
     <string name="plan_too_short">The interval must be at least %1$s s for this shutter speed</string>
 
@@ -177,6 +173,53 @@
     <string name="error_disconnected">Camera disconnected</string>
     <string name="error_protocol">The camera sent unexpected data. Reconnect it and try again.</string>
     <string name="error_response">The camera answered: %1$s</string>
+    <!-- Camera-style LCD -->
+    <string name="lcd_left">LEFT</string>
+    <string name="lcd_description">Camera display. %1$s. Backlight %2$s</string>
+    <string name="lcd_desc_exposure">Shutter %1$s, aperture f/%2$s, ISO %3$s</string>
+    <string name="lcd_desc_mode">mode %1$s</string>
+    <string name="lcd_desc_battery">battery %1$d%%</string>
+    <string name="lcd_desc_interval">interval running, %1$d of %2$d</string>
+    <string name="lcd_backlight_on">on</string>
+    <string name="lcd_backlight_off">off</string>
+
+    <!-- Presets -->
+    <string name="presets">Presets</string>
+    <string name="presets_open">Open presets</string>
+    <string name="presets_run_lock">An interval session is running. Stop or finish it to apply a preset. You can still save and delete.</string>
+    <string name="presets_save_open">Save current setup</string>
+    <string name="presets_name">Preset name</string>
+    <string name="presets_include">Include</string>
+    <string name="presets_include_exposure">Exposure</string>
+    <string name="presets_include_exposure_none">The camera\'s exposure hasn\'t been read yet</string>
+    <string name="presets_include_interval">Interval</string>
+    <string name="presets_include_interval_invalid">No valid interval set</string>
+    <string name="presets_save">Save</string>
+    <string name="presets_saved_group">Saved</string>
+    <string name="presets_builtin_group">Built-in</string>
+    <string name="presets_builtin_none">None of the built-in presets fit this camera and lens.</string>
+    <string name="presets_current">Current</string>
+    <string name="presets_every">every %1$s × %2$d</string>
+    <string name="presets_apply_description">Apply %1$s: %2$s</string>
+    <string name="presets_delete_description">Delete preset %1$s</string>
+    <string name="presets_delete_confirm">Delete \"%1$s\"? This can\'t be undone.</string>
+    <string name="presets_delete">Delete</string>
+    <string name="presets_unsupported">Not offered by this camera: %1$s</string>
+    <string name="presets_locked">%1$s is set by the camera. Set the mode dial to M to apply.</string>
+    <string name="presets_no_camera">Reading the camera…</string>
+    <string name="presets_error_name_missing">Give the preset a name, e.g. \"Orion 85mm\".</string>
+    <string name="presets_error_name_taken">A preset with this name already exists. Choose another name.</string>
+    <string name="presets_error_nothing">Tick at least one: exposure or interval.</string>
+    <string name="presets_error_interval">The current interval settings aren\'t valid. Fix them on the Interval tab, or untick Interval.</string>
+    <string name="presets_error_no_exposure">The camera\'s exposure hasn\'t been read yet. Untick Exposure, or try again in a moment.</string>
+    <string name="presets_msg_saved">Saved %1$s</string>
+    <string name="presets_msg_deleted">Deleted %1$s</string>
+    <string name="presets_msg_applied">Applied %1$s</string>
+
+    <plurals name="lcd_desc_frames">
+        <item quantity="one">%1$d frame left</item>
+        <item quantity="other">%1$d frames left</item>
+    </plurals>
     <plurals name="error_too_many_failures">
         <item quantity="one">%1$d shot failed</item>
         <item quantity="other">%1$d shots failed in a row</item>

@@ -6,6 +6,17 @@ import kotlin.test.assertNull
 
 class ExposureFormatTest {
     @Test
+    fun `a reading two speeds share shows both`() {
+        // ✅ D70: the body reports 1 at both 1/8000 and 1/6400.
+        assertEquals("1/8000|6400", ExposureFormat.formatReading(Nikon.PROP_EXPOSURE_TIME, 1))
+        assertEquals("1/5000|4000", ExposureFormat.formatReading(Nikon.PROP_EXPOSURE_TIME, 2))
+        assertEquals("1/3200", ExposureFormat.formatReading(Nikon.PROP_EXPOSURE_TIME, 3))
+        assertEquals("1/250", ExposureFormat.formatReading(Nikon.PROP_EXPOSURE_TIME, 40))
+        assertEquals("Bulb", ExposureFormat.formatReading(Nikon.PROP_EXPOSURE_TIME, Nikon.SHUTTER_BULB))
+        assertEquals("f/5.6", ExposureFormat.formatReading(Nikon.PROP_F_NUMBER, 560))
+    }
+
+    @Test
     fun `values format as the camera displays them`() {
         val cases = listOf(
             Triple(Nikon.PROP_F_NUMBER, 560L, "f/5.6"),
@@ -16,9 +27,11 @@ class ExposureFormatTest {
             Triple(Nikon.PROP_EXPOSURE_TIME, 5000L, "0.5\""),
             Triple(Nikon.PROP_EXPOSURE_TIME, 25000L, "2.5\""),
             Triple(Nikon.PROP_EXPOSURE_TIME, 300000L, "30\""),
-            // D70 raw values: 1/10000 s units truncate the fast speeds.
-            Triple(Nikon.PROP_EXPOSURE_TIME, 1L, "1/8000"),
-            Triple(Nikon.PROP_EXPOSURE_TIME, 2L, "1/5000"),
+            // D70 raw values: 1/10000 s units truncate the fast speeds. 1/8000 and 1/6400 both
+            // truncate to 1, 1/5000 and 1/4000 to 2; written back, the D70 sets the slower one
+            // (verified on hardware), so that is the label.
+            Triple(Nikon.PROP_EXPOSURE_TIME, 1L, "1/6400"),
+            Triple(Nikon.PROP_EXPOSURE_TIME, 2L, "1/4000"),
             Triple(Nikon.PROP_EXPOSURE_TIME, 3L, "1/3200"),
             Triple(Nikon.PROP_EXPOSURE_TIME, 4L, "1/2500"),
             Triple(Nikon.PROP_EXPOSURE_TIME, 6L, "1/1600"),
@@ -73,5 +86,15 @@ class ExposureFormatTest {
         assertEquals(listOf(true, true, true, true), listOf(m.MANUAL, m.PROGRAM, m.APERTURE, m.SHUTTER).map { editable(Kind.ISO, it) })
         Kind.entries.forEach { assertEquals(false, editable(it, 0x8010), "$it in Auto") }
         assertEquals("set by camera in A mode — use S/M", Lock.forMode(Kind.SHUTTER, m.APERTURE)?.describe())
+    }
+
+    @Test
+    fun `speeds the D70 can't set through 0x500D don't match`() {
+        val values = listOf(1L, 2L, 3L, 4L, 5L, 40L)
+        val shutter = Setting(Kind.SHUTTER, Nikon.PROP_EXPOSURE_TIME, dev.shashinki.ptp.PropDesc(Nikon.PROP_EXPOSURE_TIME, dev.shashinki.ptp.DataType.UINT32, true, 40, 40, dev.shashinki.ptp.PropForm.Enumeration(values)))
+        assertEquals(listOf("1/6400", "1/4000", "1/3200", "1/2500", "1/2000", "1/250"), shutter.values.map { ExposureFormat.format(shutter.code, it) })
+        assertEquals(1L, shutter.match("1/6400"))
+        assertEquals(2L, shutter.match("1/4000"))
+        kotlin.test.assertFailsWith<ExposureException.NoMatch> { shutter.match("1/8000") }
     }
 }

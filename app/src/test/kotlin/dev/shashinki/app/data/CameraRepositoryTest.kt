@@ -7,6 +7,7 @@ import dev.shashinki.ptp.nikon.CaptureException
 import dev.shashinki.ptp.nikon.ExposureException
 import dev.shashinki.ptp.nikon.ExposureMode
 import dev.shashinki.ptp.nikon.Kind
+import dev.shashinki.ptp.nikon.fake.FakeCamera
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -167,5 +168,30 @@ class CameraRepositoryTest {
             true
         }
         assertTrue(failed, "expected an exception")
+    }
+
+    @Test
+    fun `frames left are read on connect and after each shot`() = runBlocking<Unit> {
+        val fake = link.plug()
+        val repo = repository()
+        withTimeout(5_000) { repo.state.first { it is CameraState.Connected && it.framesLeft == FakeCamera.FREE_IMAGES } }
+        repo.capture()
+        withTimeout(5_000) { repo.state.first { (it as? CameraState.Connected)?.framesLeft == FakeCamera.FREE_IMAGES - 1 } }
+        fake.cardInserted = false
+        repo.refreshExposure()
+        withTimeout(5_000) { repo.state.first { it is CameraState.Connected && it.framesLeft == null } }
+    }
+
+    @Test
+    fun `camera details list the raw shutter values with their labels`() = runBlocking<Unit> {
+        link.plug()
+        val repo = repository()
+        repo.awaitExposure()
+        val report = repo.cameraDetails()!!
+        assertTrue("Shutter property in use: 0x500D" in report, report)
+        assertTrue("0x500D: type 0x0006, writable, current 40 (1/250)" in report, report)
+        assertTrue("  enum of ${FakeCamera.SHUTTERS.size}, in camera order:" in report, report)
+        assertTrue("  40 -> 1/250" in report, report)
+        assertTrue("0xD100: not advertised" in report, report)
     }
 }

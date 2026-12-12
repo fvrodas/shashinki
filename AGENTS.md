@@ -31,6 +31,7 @@ Update this section when a milestone lands. The task list per milestone is in [`
 - **M4 intervalometer: done** (merged into `main`). Controller, foreground service, notification with Stop, interval card; 44 app tests.
 - **M5 polish: done** (merged into `main`). Two-pane layout, settings, app icon, release signing, README.
 - **Redesign** (branch `redesign`): dark instrument theme with Departure Mono, Control / Interval / Log tabs, session log. See `docs/TASKS.md`.
+- **Presets** (branch `ft/presets`): save, apply and delete exposure/interval presets; built-ins shown only if the camera supports them; camera-style header LCD with frames left (GetStorageInfo). See `docs/TASKS.md`.
 - Outstanding: the hardware checklist (plan §10.3) on a real D70.
 
 ## Sources of truth
@@ -40,27 +41,8 @@ Update this section when a milestone lands. The task list per milestone is in [`
 | Scope, API, behaviour spec, tests, milestones | `ANDROID_PORT_PLAN.md` |
 | Module boundaries, threading, data flow, decisions | `ARCHITECTURE.md` |
 | Protocol facts (codes, datasets, D70 quirks) | `docs/PROTOCOL.md` (copy of plan §6; update it, not the plan) |
-| Working reference implementation (Go, `nikoncurve` v1.1.0) | `../NikonToneCurveTransferTool/` |
 
-Reference Go files to read before porting a piece:
-
-| Kotlin piece | Go reference (`../NikonToneCurveTransferTool/`) |
-|---|---|
-| Container codec | `internal/ptp/container.go` |
-| DeviceInfo / PropDesc | `internal/ptp/datasets.go` |
-| Session, busy retry | `internal/ptp/session.go` |
-| USB transport (behaviour only; rewrite for Android) | `internal/ptp/transport.go` |
-| Model table, constants | `internal/nikon/models.go` |
-| Open / close | `internal/nikon/camera.go` (skip the curve functions) |
-| Exposure, formatting, shutter snapping | `internal/nikon/exposure.go` |
-| Capture and completion detection | `internal/nikon/capture.go` |
-| Intervalometer | `internal/nikon/interval.go` |
-| Fake D70 | `internal/nikon/fake.go` |
-| Test vectors | `internal/ptp/ptp_test.go`, `internal/nikon/shoot_test.go`, `internal/nikon/nikon_test.go` |
-| UI behaviour (row locks, stepping) | `internal/tui/shoot.go` |
-
-The Go repo is **read-only** from here. Never edit it from this project.
-If the Go code and the plan disagree, the plan's ✅ facts win, then the Go code. Point out the conflict instead of guessing.
+If the plan and `docs/PROTOCOL.md` disagree, `docs/PROTOCOL.md` wins: it is the one kept up to date with hardware findings.
 
 ## Hard rules
 
@@ -76,9 +58,9 @@ If the Go code and the plan disagree, the plan's ✅ facts win, then the Go code
 
 ## Workflow
 
-- **Test-first for `ptp-core`.** Port the Go test vectors (plan §10.1) before the code they cover. Keep tests on the JVM with `kotlinx-coroutines-test` virtual time and Turbine.
+- **Test-first for `ptp-core`.** Write the test vectors (plan §10.1) before the code they cover. Keep tests on the JVM with `kotlinx-coroutines-test` virtual time and Turbine.
 - **Use `FakeCamera` by default.** It is the test fixture and the app's demo mode. Only use a real camera for the hardware checklist (plan §10.3).
-- **Port faithfully, write idiomatic Kotlin.** Keep the behaviour (timeouts, retry counts, thresholds such as 500 ms late, 3 consecutive failures, +1 s interval margin, |ln ratio| ≤ 0.06). Replace Go idioms: `context.Context` → coroutine cancellation, channels → `Flow`, error returns → sealed types.
+- **Keep the specified behaviour, write idiomatic Kotlin.** Keep the timeouts, retry counts and thresholds from the plan (500 ms late, 3 consecutive failures, +1 s interval margin, |ln ratio| ≤ 0.06). Use coroutine cancellation, `Flow` and sealed types.
 - **Keep changes small and scoped** to the milestone at hand. Don't refactor unrelated code or add dependencies without a reason.
 - **Update docs with the code.** If you change a public API, a module boundary, the threading model or a decision, update `ARCHITECTURE.md` in the same change. If you verify a new protocol fact on hardware, mark it ✅ in the protocol doc with the model and firmware.
 
@@ -125,5 +107,5 @@ When an agent has a real camera attached (e.g. through the android-agent MCP too
 
 ## Commits
 
-- Commit only when asked. Use imperative, sentence-case subjects (e.g. "Add PTP container codec"), as in the Go repo.
+- Commit only when asked. Use imperative, sentence-case subjects (e.g. "Add PTP container codec").
 - One logical change per commit. Tests go in the same commit as the code they cover.

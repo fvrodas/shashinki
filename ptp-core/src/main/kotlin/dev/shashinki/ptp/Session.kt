@@ -118,6 +118,14 @@ public class Session(
     public suspend fun getDevicePropValue(code: Int): ByteArray =
         transaction(Ptp.OC_GET_DEVICE_PROP_VALUE, longArrayOf(code.toLong()), wantData = true).data!!
 
+    /** Lists the storage IDs (one per card slot). */
+    public suspend fun getStorageIds(): List<Long> =
+        DataReader(transaction(Ptp.OC_GET_STORAGE_IDS, wantData = true).data!!).u32Array()
+
+    /** Fetches and parses a storage's StorageInfo. */
+    public suspend fun getStorageInfo(id: Long): StorageInfo =
+        StorageInfo.parse(transaction(Ptp.OC_GET_STORAGE_INFO, longArrayOf(id), wantData = true).data!!)
+
     /** Writes a property's raw encoded value. */
     public suspend fun setDevicePropValue(code: Int, raw: ByteArray) {
         transaction(Ptp.OC_SET_DEVICE_PROP_VALUE, longArrayOf(code.toLong()), dataOut = raw)

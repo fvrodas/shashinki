@@ -36,6 +36,7 @@ import dev.shashinki.app.data.ShotLog
 import dev.shashinki.app.data.ShotStatus
 import dev.shashinki.app.ui.components.BigField
 import dev.shashinki.app.ui.components.ButtonStyle
+import dev.shashinki.app.ui.components.ClockField
 import dev.shashinki.app.ui.components.InstrumentButton
 import dev.shashinki.app.ui.components.LinkButton
 import dev.shashinki.app.ui.components.Meta
@@ -57,7 +58,6 @@ import kotlin.time.Duration.Companion.milliseconds
 @Composable
 fun IntervalTab(
     state: IntervalUiState,
-    exposure: String?,
     wide: Boolean,
     onEvery: (String) -> Unit,
     onCount: (String) -> Unit,
@@ -67,12 +67,13 @@ fun IntervalTab(
     onNew: () -> Unit,
     goTo: (ShootTab) -> Unit,
     modifier: Modifier = Modifier,
+    onPresets: () -> Unit = {},
 ) {
     val progress = state.progress
     var confirmStop by rememberSaveable { mutableStateOf(false) }
     Column(modifier.fillMaxWidth()) {
         SectionHead(stringResource(R.string.interval_title)) {
-            if (exposure != null) Meta(exposure)
+            PresetsButton(onPresets)
         }
         val summary = state.summary
         when {
@@ -99,7 +100,7 @@ fun IntervalTab(
             else -> TwoColumns(
                 wide,
                 first = { Fields(state, onEvery, onCount, onDelay, onStart) },
-                second = { Plan(state, exposure, onStart, goTo) },
+                second = { Plan(state, onStart, goTo) },
             )
         }
     }
@@ -150,11 +151,11 @@ private fun Fields(
     val problem = state.problem
     val c = Shashinki.colors
     Field(stringResource(R.string.interval_every)) {
-        BigField(
+        ClockField(
             state.fields.every, onEvery,
             Modifier.fillMaxWidth().testTag("field-every"),
             error = problem == PlanInputProblem.BadInterval || problem.isTooShort(),
-            keyboardType = KeyboardType.Text,
+            normalize = ::normalizeClockDigits,
         )
         Text(stringResource(R.string.interval_fields_hint), style = Shashinki.type.sm, color = c.muted)
     }
@@ -179,13 +180,13 @@ private fun Fields(
         }
     }
     Field(stringResource(R.string.interval_delay)) {
-        BigField(
+        ClockField(
             state.fields.delay, onDelay,
             Modifier.fillMaxWidth().testTag("field-delay"),
             error = problem == PlanInputProblem.BadDelay,
-            keyboardType = KeyboardType.Text,
             textStyle = Shashinki.type.lg,
             onDone = onStart,
+            normalize = ::normalizeClockDigits,
         )
         Text(stringResource(R.string.interval_delay_hint), style = Shashinki.type.sm, color = c.muted)
     }
@@ -203,14 +204,12 @@ private fun Field(label: String, content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun Plan(state: IntervalUiState, exposure: String?, onStart: () -> Unit, goTo: (ShootTab) -> Unit) {
+private fun Plan(state: IntervalUiState, onStart: () -> Unit, goTo: (ShootTab) -> Unit) {
     Summary {
         SummaryRow(stringResource(R.string.interval_total_label), state.total?.let(::formatClock) ?: "--:--")
         SummaryRow(stringResource(R.string.interval_exposure_label)) {
-            LinkButton(
-                listOfNotNull(exposure, stringResource(R.string.interval_edit_exposure)).joinToString("  "),
-                { goTo(ShootTab.CONTROL) },
-            )
+            // The values are on the header LCD; this only leads to the Control tab.
+            LinkButton(stringResource(R.string.interval_edit_exposure), { goTo(ShootTab.CONTROL) })
         }
     }
     val problem = state.problem

@@ -10,6 +10,9 @@ The phone is the USB host; plug the camera in with an OTG cable.
 - **Session log** of every shot, single or interval
 - **Demo mode** with an emulated D70, so you can try everything without a camera
 
+- **Presets** for exposure and interval setups; built-ins appear only when the camera offers their values
+- A **camera-style LCD** in the header: shutter, aperture, ISO, mode, battery and frames left on the card
+
 The UI is a dark, instrument-style design set in [Departure Mono](https://departuremono.com), with Control,
 Interval and Log tabs (a side rail in landscape).
 
@@ -18,6 +21,30 @@ the code falls back to Nikon's vendor operations where the standard ones are mis
 
 > **Status:** all milestones are implemented and tested on the JVM, under Robolectric and on an emulator with the demo
 > camera. The real-camera checklist (`ANDROID_PORT_PLAN.md` §10.3) still has to be run on a D70.
+
+## Screenshots
+
+Taken on a Pixel 6a emulator with the demo camera.
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/01-connect.png" width="220" alt="Connect screen with setup steps and the demo button"><br>Connect</td>
+    <td align="center"><img src="docs/screenshots/02-control.png" width="220" alt="Control tab with the LCD, aperture, shutter and ISO rows and the capture button"><br>Control</td>
+    <td align="center"><img src="docs/screenshots/03-shutter-picker.png" width="220" alt="Shutter speed picker listing the camera's values"><br>Shutter picker</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/04-presets.png" width="220" alt="Presets sheet with the built-in presets"><br>Presets</td>
+    <td align="center"><img src="docs/screenshots/05-interval.png" width="220" alt="Intervalometer plan: interval, number of photos, start delay and total time"><br>Interval plan</td>
+    <td align="center"><img src="docs/screenshots/06-interval-running.png" width="220" alt="Interval run in progress with countdown, progress and recent frames"><br>Interval running</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/07-log.png" width="220" alt="Session log of single and interval frames"><br>Session log</td>
+    <td align="center"><img src="docs/screenshots/08-settings.png" width="220" alt="Settings sheet"><br>Settings</td>
+    <td></td>
+  </tr>
+</table>
+
+<p align="center"><img src="docs/screenshots/09-landscape.png" width="680" alt="Landscape layout with a side rail, the LCD in the header and the capture button beside the controls"><br>Landscape</p>
 
 ## Using it
 
@@ -61,10 +88,29 @@ Toolchain: JDK 17, Gradle wrapper (9.9.2), AGP 9.5, Kotlin 2.4. Android SDK plat
 - [`docs/TASKS.md`](docs/TASKS.md): milestone task list
 - [`ANDROID_PORT_PLAN.md`](ANDROID_PORT_PLAN.md): the original plan and test checklist
 
-The protocol work comes from `nikoncurve`, a Go desktop tool for the same cameras.
+## AI notice
+
+AI tools were used to build this project:
+
+- **Reverse engineering.** The camera protocol knowledge behind Shashinki came from reverse engineering an old Nikon
+  desktop application (Nikon Capture v4.4.0 for PowerPC MacOS) with the help of AI. Only the resulting protocol facts (operation and property codes, data
+  layouts, camera behaviour) are used here. No Nikon code, binaries or disassembly are part of this repository.
+- **Development.** The app and libraries were written with an AI coding assistant (Claude Code), working from the plan
+  and rules in [`ANDROID_PORT_PLAN.md`](ANDROID_PORT_PLAN.md) and [`AGENTS.md`](AGENTS.md).
+
+The code is covered by JVM and Robolectric tests and was checked on an emulator. Protocol facts confirmed on a real D70
+are marked ✅ in [`docs/PROTOCOL.md`](docs/PROTOCOL.md); anything not marked has not been tested on hardware yet.
+
+## License
+
+Shashinki is released under the [MIT License](LICENSE): you are free to use, fork, modify and redistribute it,
+including in your own projects, as long as the copyright and license notice are kept. Contributions and forks that
+add support for other Nikon bodies are welcome.
+
+Bundled third-party assets keep their own licenses (see below).
 
 ## Legal
 
 Shashinki uses only standard PTP and publicly documented Nikon vendor codes. It contains no Nikon software or
-third-party code. Bundled assets: the Departure Mono font (SIL OFL 1.1) and pixel icons from the Pictogrammers Memory
+third-party code. Bundled assets: the Departure Mono and DSEG14 fonts (SIL OFL 1.1) and pixel icons from the Pictogrammers Memory
 set (Apache 2.0); see [`licenses/`](licenses/README.md). Nikon is a trademark of Nikon Corporation; this project is not affiliated with it.

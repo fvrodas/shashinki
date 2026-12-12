@@ -9,6 +9,7 @@ import dev.shashinki.ptp.PropDesc
 import dev.shashinki.ptp.PropForm
 import dev.shashinki.ptp.Ptp
 import dev.shashinki.ptp.PtpTransportException
+import dev.shashinki.ptp.StorageInfo
 import dev.shashinki.ptp.Transport
 import dev.shashinki.ptp.decodeValue
 import dev.shashinki.ptp.encodeValue
@@ -35,6 +36,24 @@ public class FakeCamera : Transport, EventSource {
     @Volatile public var shutter: Long = 40
     @Volatile public var iso: Long = 200
     @Volatile public var battery: Long = 80
+
+    /** Pictures that still fit on the card; each shot uses one. */
+    @Volatile public var freeImages: Long = FREE_IMAGES
+
+    /** A card is in the slot (GetStorageIDs reports an empty slot otherwise). */
+    @Volatile public var cardInserted: Boolean = true
+
+    /** Advertises GetStorageIDs and GetStorageInfo. */
+    @Volatile public var storageOps: Boolean = true
+
+    /**
+     * Also advertises Nikon's shutter property 0xD100 (num<<16 | den), as the D70 does next to
+     * 0x500D. Off by default, so the demo and older tests keep using 0x500D.
+     */
+    @Volatile public var nikonShutter: Boolean = false
+
+    /** The 0xD100 value when [nikonShutter] is on. */
+    @Volatile public var nikonShutterValue: Long = NIKON_SHUTTERS[2]
 
     /** Photos taken so far. */
     @Volatile public var shots: Int = 0
@@ -121,9 +140,21 @@ public class FakeCamera : Transport, EventSource {
                 val fail = synchronized(failCaptures) { failCaptures.removeFirstOrNull() }
                 if (fail != null) return respond(c, fail)
                 shots++
+                if (freeImages in 1 until StorageInfo.UNKNOWN_IMAGES) freeImages--
                 respond(c, Ptp.RC_OK)
                 emit(Ptp.EC_OBJECT_ADDED, 0x10000L + shots)
                 emit(Ptp.EC_CAPTURE_COMPLETE, c.txId.toUInt().toLong())
+            }
+            Ptp.OC_GET_STORAGE_IDS -> {
+                if (!storageOps) return respond(c, Ptp.RC_OPERATION_NOT_SUPPORTED)
+                respond(c, Ptp.RC_OK, DataWriter().apply { u32Array(listOf(if (cardInserted) STORAGE_ID else EMPTY_SLOT)) }.toByteArray())
+            }
+            Ptp.OC_GET_STORAGE_INFO -> {
+                if (!storageOps) return respond(c, Ptp.RC_OPERATION_NOT_SUPPORTED)
+                if (p.singleOrNull() != STORAGE_ID || !cardInserted) return respond(c, Ptp.RC_STORE_NOT_AVAILABLE)
+                // Roughly 1.2 MB per D70 JPEG Fine frame on a 512 MB card.
+                val info = StorageInfo(0x0004, 0x0002, 0x0000, 512_000_000L, freeImages.coerceAtMost(400_000) * 1_200_000L, freeImages, "", "NIKON D70")
+                respond(c, Ptp.RC_OK, info.encode())
             }
             Nikon.OC_DEVICE_READY ->
                 respond(c, if (deviceReady) Ptp.RC_OK else Ptp.RC_OPERATION_NOT_SUPPORTED)
@@ -174,13 +205,14 @@ public class FakeCamera : Transport, EventSource {
                 ),
             )
             if (deviceReady) add(Nikon.OC_DEVICE_READY)
+            if (storageOps) addAll(listOf(Ptp.OC_GET_STORAGE_IDS, Ptp.OC_GET_STORAGE_INFO))
             if (eventsViaCheck && !noEvents) add(Nikon.OC_CHECK_EVENT)
         },
         events = listOf(Ptp.EC_OBJECT_ADDED, Ptp.EC_CAPTURE_COMPLETE, Ptp.EC_STORE_FULL),
         properties = listOf(
             Nikon.PROP_BATTERY_LEVEL, Nikon.PROP_F_NUMBER, Nikon.PROP_EXPOSURE_TIME,
             Nikon.PROP_EXPOSURE_PROGRAM, Nikon.PROP_EXPOSURE_INDEX,
-        ),
+        ) + listOfNotNull(Nikon.PROP_NIKON_SHUTTER.takeIf { nikonShutter }),
         manufacturer = "Nikon Corporation",
         model = "D70 (emulated)",
         deviceVersion = "V1.00",
@@ -193,6 +225,7 @@ public class FakeCamera : Transport, EventSource {
         return when (code) {
             Nikon.PROP_F_NUMBER -> enum(DataType.UINT16, fNumber, APERTURES)
             Nikon.PROP_EXPOSURE_TIME -> enum(DataType.UINT32, shutter, SHUTTERS)
+            Nikon.PROP_NIKON_SHUTTER -> if (nikonShutter) enum(DataType.UINT32, nikonShutterValue, NIKON_SHUTTERS) else null
             Nikon.PROP_EXPOSURE_INDEX -> enum(DataType.UINT16, iso, ISOS)
             Nikon.PROP_EXPOSURE_PROGRAM -> enum(DataType.UINT16, mode, MODES, writable = false)
             Nikon.PROP_BATTERY_LEVEL -> PropDesc(code, DataType.UINT8, false, battery, battery, PropForm.Range(0, 100, 1))
@@ -223,6 +256,10 @@ public class FakeCamera : Transport, EventSource {
                 if (mode != ExposureMode.MANUAL && mode != ExposureMode.SHUTTER) return refuse()
                 shutter = v
             }
+            Nikon.PROP_NIKON_SHUTTER -> {
+                if (mode != ExposureMode.MANUAL && mode != ExposureMode.SHUTTER) return refuse()
+                nikonShutterValue = v
+            }
             Nikon.PROP_EXPOSURE_INDEX -> {
                 if (!ExposureMode.isPsam(mode)) return refuse()
                 iso = v
@@ -249,11 +286,20 @@ public class FakeCamera : Transport, EventSource {
     }
 
     public companion object {
+        /** Free images on a fresh fake card. */
+        public const val FREE_IMAGES: Long = 412
+
+        private const val STORAGE_ID = 0x00010001L
+        private const val EMPTY_SLOT = 0x00010000L
+
         /** D70-like value tables. The real lists come from the lens and body. */
         public val APERTURES: List<Long> =
             listOf(350, 400, 450, 500, 560, 630, 710, 800, 900, 1000, 1100, 1300, 1400, 1600, 1800, 2000, 2200)
         public val SHUTTERS: List<Long> =
             listOf(5, 10, 20, 40, 80, 167, 333, 667, 1250, 2500, 5000, 10000, 20000, 40000, 80000, 150000, 300000, Nikon.SHUTTER_BULB)
+        /** A few 0xD100 values as a D70 reports them: 1/8000, 1/6400, 1/250, 30", Bulb. */
+        public val NIKON_SHUTTERS: List<Long> =
+            listOf((1L shl 16) or 8000, (1L shl 16) or 6400, (1L shl 16) or 250, (30L shl 16) or 1, Nikon.SHUTTER_BULB)
         public val ISOS: List<Long> = listOf(200, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600)
         public val MODES: List<Long> =
             listOf(ExposureMode.MANUAL, ExposureMode.PROGRAM, ExposureMode.APERTURE, ExposureMode.SHUTTER, 0x8010)

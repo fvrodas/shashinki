@@ -1,6 +1,6 @@
 # PTP protocol reference
 
-Copied from `ANDROID_PORT_PLAN.md` §6 (source: `nikoncurve` v1.1.0, verified on a Nikon D70, fw V2.00).
+Started from `ANDROID_PORT_PLAN.md` §6 (verified on a Nikon D70, fw V2.00).
 Facts marked ✅ were verified on hardware. When you verify a new fact, mark it here with the model and firmware.
 
 All multi-byte values are **little-endian**.
@@ -58,6 +58,12 @@ offset 12 …    payload: up to 5 × u32 params (command/response/event) or the 
     - 0: none
     - 1: range, followed by min, max, step
     - 2: enum, followed by a u16 count and then the values
+- **StorageIDs** (op 0x1004): a u32 array of storage IDs. An ID whose low 16 bits are 0 names an empty slot (ISO 15740 §5.5.2).
+- **StorageInfo** (op 0x1005, param = storage ID), in order (ISO 15740 §5.5.3; not yet checked on the D70):
+  - u16 StorageType, u16 FilesystemType, u16 AccessCapability
+  - u64 MaxCapacity, u64 FreeSpaceInBytes
+  - u32 FreeSpaceInImages (0xFFFFFFFF = not reported)
+  - str StorageDescription, str VolumeLabel
 - Data types: 0x0001 INT8, 0x0002 UINT8, 0x0003 INT16, 0x0004 UINT16, 0x0005 INT32, 0x0006 UINT32. Only integers are needed here.
 - **Set a value:** op 0x1016 with param = prop code. The data phase is the raw value, sized by dataType.
 
@@ -67,6 +73,7 @@ offset 12 …    payload: up to 5 × u32 params (command/response/event) or the 
 |---|---|---|---|
 | Op | 0x1001 | GetDeviceInfo | Supported ops and props |
 | Op | 0x1002 / 0x1003 | Open/CloseSession | |
+| Op | 0x1004 / 0x1005 | GetStorageIDs / GetStorageInfo | Frames left on the card (FreeSpaceInImages) for the LCD. Standard PTP; not yet checked on the D70 |
 | Op | 0x1014 / 0x1015 / 0x1016 | Get PropDesc / Get Value / Set Value | |
 | Op | **0x100E** | InitiateCapture (params 0, 0) | ✅ D70 capture |
 | Op | 0x90C0 | Nikon Capture (param 0xFFFFFFFF) | Fallback if 0x100E is not supported |
@@ -77,7 +84,7 @@ offset 12 …    payload: up to 5 × u32 params (command/response/event) or the 
 | Prop | **0x500D** | ExposureTime | UINT32, **1/10000 s**, 0xFFFFFFFF = Bulb. ✅ |
 | Prop | **0x500E** | ExposureProgramMode | UINT16, read-only (the dial). ✅ |
 | Prop | **0x500F** | ExposureIndex | UINT16 ISO. ✅ |
-| Prop | 0xD100 | Nikon shutter (alt.) | u32 numerator<<16 \| denominator, if 0x500D is absent |
+| Prop | **0xD100** | Nikon shutter | UINT32 numerator<<16 \| denominator (65786 = 1/250, 655385 = 10/25 = 0.4"), 0xFFFFFFFF = Bulb. Preferred over 0x500D when offered. ✅ D70 advertises it (writable, 55 speeds + Bulb) |
 | Event | 0x4002 | ObjectAdded (param handle) | ✅ capture done |
 | Event | 0x400D | CaptureComplete | ✅ capture done |
 | Event | 0x400A | StoreFull | Fatal |
@@ -94,9 +101,11 @@ offset 12 …    payload: up to 5 × u32 params (command/response/event) or the 
 Mode values (0x500E): 1 M, 2 P, 3 A, 4 S, then 0x8010 Auto, 0x8011 Portrait, 0x8012 Landscape, 0x8013 Close up, 0x8014 Sports, 0x8015 Night portrait, 0x8016 Auto (flash off), 0x8017 Child, 0x8018 Night landscape.
 
 ## 5. D70 behaviour (verified ✅)
-- **Allowed values come from the camera.** Use the PropDesc **enum** lists; never hard-code them. Aperture follows the lens: the test lens gave f/3.8 … f/25. ISO is 200 … 1600 in 1/3 steps. Shutter has 54 values plus Bulb.
-- **Shutter truncation.** Because 0x500D counts in 1/10000 s, fast speeds arrive truncated: 1/8000 → 1, 1/5000 → 2, 1/3200 → 3, 1/2500 → 4, 1/1600 → 6, 1/320 → 31, 1/160 → 62.
-  - Snap every value to the nearest **nominal 1/3-stop speed** when it's within half a stop (log2 distance < 0.5).
+- **Allowed values come from the camera.** Use the PropDesc **enum** lists; never hard-code them. Aperture follows the lens: the test lens gave f/3.8 … f/25. ISO is 200 … 1600 in 1/3 steps. Shutter: 0x500D lists 53 values plus Bulb (1 and 2 stand for two speeds each); 0xD100 lists all 55 speeds, 1/8000 … 30", plus Bulb (✅ D70 fw V2.00, raw dump).
+- **Shutter truncation.** Because 0x500D counts in 1/10000 s, fast speeds arrive truncated: 1/8000 and 1/6400 → 1, 1/5000 and 1/4000 → 2, 1/3200 → 3, 1/2500 → 4, 1/1600 → 6, 1/320 → 31, 1/160 → 62.
+  - **Shared values resolve to the slower speed** (✅ D70 fw V2.00, checked on hardware): writing 1 sets 1/6400 and writing 2 sets 1/4000, so 1/8000 and 1/5000 can't be set through 0x500D. Reading 1 or 2 is ambiguous: the body reports 1 at both 1/8000 and 1/6400 (✅ D70 fw V2.00). Label a shared value as the slower speed in value lists (what a write gives), but show a reading as both speeds (`1/8000|6400`, `1/5000|4000`). This corrects the earlier reading (1 → 1/8000, 2 → 1/5000) taken from the plan, which never wrote those values back.
+  - **Use 0xD100 instead.** The D70 also offers 0xD100, with exact values for every speed (1/8000 = 1<<16|8000, 1/6400 = 1<<16|6400), so the app prefers it. The 0x500D rules here remain the fallback for bodies without 0xD100. Writing 0xD100 on the D70 is still to be checked on hardware.
+  - Otherwise snap a value to the nearest **nominal 1/3-stop speed** when it's within half a stop (log2 distance < 0.5).
   - Seconds side: 30, 25, 20, 15, 13, 10, 8, 6, 5, 4, 3, 2.5, 2, 1.6, 1.3, 1, 0.8, 0.6, 0.5, 0.4, 0.3.
   - Fractions side: 1/4, 1/5, 1/6, 1/8, 1/10, 1/13, 1/15, 1/20, 1/25, 1/30, 1/40, 1/50, 1/60, 1/80, 1/100, 1/125, 1/160, 1/200, 1/250, 1/320, 1/400, 1/500, 1/640, 1/800, 1/1000, 1/1250, 1/1600, 1/2000, 1/2500, 1/3200, 1/4000, 1/5000, 1/6400, 1/8000.
   - Display rule: below 0.3 s show `1/N`; otherwise show seconds with one decimal and `"` (e.g. `2.5"`).

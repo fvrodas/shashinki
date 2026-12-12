@@ -211,4 +211,35 @@ class NikonCameraTest {
         } catch (e: Throwable) {
             e
         }
+
+    @Test
+    fun `free images come from GetStorageInfo and drop after a shot`() = withCamera { cam, f ->
+        assertEquals(FakeCamera.FREE_IMAGES, cam.freeImages())
+        cam.capture()
+        assertEquals(FakeCamera.FREE_IMAGES - 1, cam.freeImages())
+        f.freeImages = 0
+        assertEquals(0L, cam.freeImages())
+    }
+
+    @Test
+    fun `free images are unknown without a card or storage ops`() {
+        withCamera(FakeCamera().apply { cardInserted = false }) { cam, _ -> assertNull(cam.freeImages()) }
+        withCamera(FakeCamera().apply { storageOps = false }) { cam, _ -> assertNull(cam.freeImages()) }
+        withCamera(FakeCamera().apply { freeImages = StorageInfoUnknown }) { cam, _ -> assertNull(cam.freeImages()) }
+    }
+
+    @Test
+    fun `shutter prefers 0xD100 when the body offers it`() = withCamera(FakeCamera().apply { nikonShutter = true }) { cam, f ->
+        assertEquals(Nikon.PROP_NIKON_SHUTTER, cam.propFor(Kind.SHUTTER))
+        val s = cam.readExposure()[Kind.SHUTTER]
+        assertEquals(listOf("1/8000", "1/6400", "1/250", "30\"", "Bulb"), s.values.map { ExposureFormat.format(s.code, it) })
+        // 1/8000 and 1/6400 are distinct values here, unlike on 0x500D.
+        val fastest = s.match("1/8000")
+        assertEquals(fastest, cam.setExposure(Kind.SHUTTER, fastest))
+        assertEquals(FakeCamera.NIKON_SHUTTERS[0], f.nikonShutterValue)
+        assertEquals("1/8000", cam.readExposure()[Kind.SHUTTER].text)
+        withCamera { plain, _ -> assertEquals(Nikon.PROP_EXPOSURE_TIME, plain.propFor(Kind.SHUTTER)) }
+    }
 }
+
+private const val StorageInfoUnknown = 0xFFFFFFFFL

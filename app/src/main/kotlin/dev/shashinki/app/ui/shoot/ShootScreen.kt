@@ -49,7 +49,6 @@ import dev.shashinki.app.R
 import dev.shashinki.app.ui.components.AppBar
 import dev.shashinki.app.ui.components.ButtonStyle
 import dev.shashinki.app.ui.components.InstrumentButton
-import dev.shashinki.app.ui.components.LiveDot
 import dev.shashinki.app.ui.components.Meta
 import dev.shashinki.app.ui.components.PxIcon
 import dev.shashinki.app.ui.components.Rule
@@ -79,16 +78,18 @@ fun ShootScreen(
     onDisconnect: () -> Unit,
     modifier: Modifier = Modifier,
     onSettings: () -> Unit = {},
+    onPresets: () -> Unit = {},
     interval: @Composable (wide: Boolean, goTo: (ShootTab) -> Unit) -> Unit = { _, _ -> },
 ) {
     var tab by rememberSaveable { mutableStateOf(ShootTab.CONTROL) }
     var confirmEject by rememberSaveable { mutableStateOf(false) }
+    var backlight by rememberSaveable { mutableStateOf(false) }
     val eject = { if (state.intervalRunning) confirmEject = true else onDisconnect() }
     BoxWithConstraints(modifier.fillMaxSize().background(Shashinki.colors.bg)) {
         val wide = maxWidth >= WIDE && maxWidth > maxHeight
         val body: @Composable (Modifier) -> Unit = { m ->
             Box(m) {
-                TabContent(tab, state, wide, onStep, onSelect, onCapture, onRefresh, interval, goTo = { tab = it })
+                TabContent(tab, state, wide, onStep, onSelect, onCapture, onRefresh, onPresets, interval, goTo = { tab = it })
                 Toast(snackbar, Modifier.align(Alignment.BottomCenter))
             }
         }
@@ -96,13 +97,13 @@ fun ShootScreen(
             Row(Modifier.fillMaxSize()) {
                 Rail(tab, state.intervalRunning, onSelect = { tab = it })
                 Column(Modifier.weight(1f).fillMaxHeight()) {
-                    Header(state, compact = true, onSettings, eject)
+                    Header(state, compact = true, backlight, { backlight = it }, onSettings, eject)
                     body(Modifier.weight(1f).fillMaxWidth())
                 }
             }
         } else {
             Column(Modifier.fillMaxSize().imePadding()) {
-                Header(state, compact = false, onSettings, eject)
+                Header(state, compact = false, backlight, { backlight = it }, onSettings, eject)
                 body(Modifier.weight(1f).fillMaxWidth())
                 TabBar(tab, state.intervalRunning, onSelect = { tab = it })
             }
@@ -138,6 +139,7 @@ private fun TabContent(
     onSelect: (Kind, Long) -> Unit,
     onCapture: () -> Unit,
     onRefresh: () -> Unit,
+    onPresets: () -> Unit,
     interval: @Composable (Boolean, (ShootTab) -> Unit) -> Unit,
     goTo: (ShootTab) -> Unit,
 ) {
@@ -160,7 +162,7 @@ private fun TabContent(
                 .testTag("tab-content-${tab.name}"),
         ) {
             if (tab == ShootTab.CONTROL) {
-                ControlTab(state, wide, onStep, onSelect, onCapture, onRefresh)
+                ControlTab(state, wide, onStep, onSelect, onCapture, onRefresh, onPresets = onPresets)
             } else {
                 interval(wide, goTo)
             }
@@ -169,55 +171,59 @@ private fun TabContent(
 }
 
 @Composable
-private fun Header(state: ShootUiState, compact: Boolean, onSettings: () -> Unit, onEject: () -> Unit) {
+private fun Header(
+    state: ShootUiState,
+    compact: Boolean,
+    backlight: Boolean,
+    onBacklight: (Boolean) -> Unit,
+    onSettings: () -> Unit,
+    onEject: () -> Unit,
+) {
     val c = Shashinki.colors
     val info = state.info
     val ejectDescription = stringResource(R.string.disconnect_description)
     AppBar(
         compact = compact,
         insetSides = if (compact) WindowInsetsSides.Top + WindowInsetsSides.End else WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
+        showWordmarkCompact = false,
         actions = {
             IconKey(R.drawable.px_sliders, stringResource(R.string.settings), onSettings)
-            InstrumentButton(
-                stringResource(R.string.disconnect),
-                onEject,
-                Modifier.semantics { contentDescription = ejectDescription }.testTag("eject"),
-                style = ButtonStyle.Ghost,
-                icon = R.drawable.px_logout,
-            )
-        },
-    ) {
-        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            LiveDot(recording = state.intervalRunning)
-            if (state.intervalRunning) {
-                Meta(stringResource(R.string.status_rec, state.intervalDone, state.intervalCount), color = c.accent, modifier = Modifier.testTag("status"))
+            if (compact) {
+                // Icon only in the one-line landscape header, as in the design, so the LCD keeps its room.
+                IconKey(R.drawable.px_logout, ejectDescription, onEject, Modifier.testTag("eject"))
             } else {
-                Meta(stringResource(R.string.status_ptp, info?.model ?: ""), modifier = Modifier.testTag("status"))
+                InstrumentButton(
+                    stringResource(R.string.disconnect),
+                    onEject,
+                    Modifier.semantics { contentDescription = ejectDescription }.testTag("eject"),
+                    style = ButtonStyle.Ghost,
+                    icon = R.drawable.px_logout,
+                )
             }
+        },
+        subtitle = {
+            // The model and the untested warning; the LCD below carries the live status.
+            // In the one-line landscape header the LCD needs the room; only the warning stays.
+            if (!compact) Meta(info?.model ?: "", Modifier.weight(1f, fill = false).testTag("status"))
             if (info != null && !info.verified && !info.demo) {
                 Meta(stringResource(R.string.untested_model), color = c.accent, modifier = Modifier.weight(1f, fill = false))
             }
-        }
-        state.exposure?.battery?.let { level ->
-            val pct = level.toInt()
-            val low = pct < LOW_BATTERY
-            val describe = stringResource(R.string.battery_description, pct)
-            Row(
-                Modifier.semantics(mergeDescendants = true) { contentDescription = describe }.testTag("battery"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                PxIcon(batteryIcon(pct), tint = if (low) c.accent else c.muted)
-                Meta(stringResource(if (low) R.string.battery_low else R.string.battery_percent, pct), color = if (low) c.accent else c.muted)
-            }
-        }
+        },
+    ) {
+        Lcd(
+            lcdReadout(state),
+            backlight = backlight,
+            onBacklight = onBacklight,
+            modifier = Modifier.weight(1f).padding(top = if (compact) 0.dp else 4.dp),
+            compact = compact,
+        )
     }
 }
 
 @Composable
-private fun IconKey(@DrawableRes icon: Int, description: String, onClick: () -> Unit) {
+private fun IconKey(@DrawableRes icon: Int, description: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
-        Modifier
+        modifier
             .size(44.dp)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description },
@@ -225,13 +231,6 @@ private fun IconKey(@DrawableRes icon: Int, description: String, onClick: () -> 
     ) { PxIcon(icon, tint = Shashinki.colors.fg) }
 }
 
-private fun batteryIcon(pct: Int) = when {
-    pct > 87 -> R.drawable.px_battery_100
-    pct > 62 -> R.drawable.px_battery_75
-    pct > 37 -> R.drawable.px_battery_50
-    pct > 12 -> R.drawable.px_battery_25
-    else -> R.drawable.px_battery_0
-}
 
 @Composable
 private fun TabBar(current: ShootTab, running: Boolean, onSelect: (ShootTab) -> Unit) {

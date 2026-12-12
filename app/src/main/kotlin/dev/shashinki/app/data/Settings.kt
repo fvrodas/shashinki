@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.shashinki.app.ui.shoot.legacyToClockDigits
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -16,7 +17,10 @@ import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** The text of the three interval fields; also the saved default plan. */
+/**
+ * The text of the three interval fields; also the saved default plan. [every] and [delay] are
+ * minutes:seconds digits filled from the right (`30` = 0:30, `1500` = 15:00).
+ */
 data class PlanFields(val every: String = "10", val count: String = "10", val delay: String = "0")
 
 data class Settings(
@@ -54,9 +58,10 @@ class DataStoreSettings @Inject constructor(
                 keepScreenOn = p[KEEP_SCREEN_ON] ?: defaults.keepScreenOn,
                 vibrateOnShot = p[VIBRATE] ?: defaults.vibrateOnShot,
                 lastPlan = PlanFields(
-                    every = p[PLAN_EVERY] ?: defaults.lastPlan.every,
+                    // Plans saved before the MM:SS fields were free text (`130` meant 130 s): convert those once.
+                    every = p[PLAN_EVERY_CLOCK] ?: p[PLAN_EVERY]?.let(::legacyToClockDigits) ?: defaults.lastPlan.every,
                     count = p[PLAN_COUNT] ?: defaults.lastPlan.count,
-                    delay = p[PLAN_DELAY] ?: defaults.lastPlan.delay,
+                    delay = p[PLAN_DELAY_CLOCK] ?: p[PLAN_DELAY]?.let(::legacyToClockDigits) ?: defaults.lastPlan.delay,
                 ),
             )
         }
@@ -72,9 +77,9 @@ class DataStoreSettings @Inject constructor(
 
     override suspend fun saveLastPlan(plan: PlanFields) {
         store.edit {
-            it[PLAN_EVERY] = plan.every
+            it[PLAN_EVERY_CLOCK] = plan.every
             it[PLAN_COUNT] = plan.count
-            it[PLAN_DELAY] = plan.delay
+            it[PLAN_DELAY_CLOCK] = plan.delay
         }
     }
 
@@ -84,5 +89,7 @@ class DataStoreSettings @Inject constructor(
         val PLAN_EVERY = stringPreferencesKey("plan_every")
         val PLAN_COUNT = stringPreferencesKey("plan_count")
         val PLAN_DELAY = stringPreferencesKey("plan_delay")
+        val PLAN_EVERY_CLOCK = stringPreferencesKey("plan_every_mmss")
+        val PLAN_DELAY_CLOCK = stringPreferencesKey("plan_delay_mmss")
     }
 }

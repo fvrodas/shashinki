@@ -40,9 +40,17 @@ data class ShashinkiColors(
     val accent: Color = Color(0xFFFF5B38),
     val onAccent: Color = Color(0xFF0C0C0C),
     val ok: Color = Color(0xFF9FD8A4),
+    /** The camera-style top LCD: unlit glass, backlight, segment ink. */
+    val lcd: Color = Color(0xFFB3BBA9),
+    val lcdLit: Color = Color(0xFFF1A83C),
+    val lcdInk: Color = Color(0xFF151913),
+    val lcdBezel: Color = Color(0xFF1A1A1A),
 )
 
 val DepartureMono = FontFamily(Font(R.font.departure_mono, FontWeight.Normal))
+
+/** 14-segment display face for the header LCD's digits (DSEG14 Classic, OFL). `~` lights every segment. */
+val Dseg14 = FontFamily(Font(R.font.dseg14_classic_regular, FontWeight.Normal))
 
 /** The type scale from the design (sp): 13, 14, 16, 22, 44, 66. Departure Mono has one weight. */
 @Immutable

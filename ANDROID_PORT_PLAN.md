@@ -1,9 +1,7 @@
-# Android port plan: Nikon PTP camera control & intervalometer
+# Shashinki plan: Nikon PTP camera control & intervalometer on Android
 
 Status: **implemented** in this repository (milestones M1–M5; see `docs/TASKS.md`). Kept as the original plan and test checklist.
-Source: `nikoncurve` v1.1.0 (Go). The feature was verified on a Nikon D70 (fw V2.00), see `docs/PROTOCOL.md` §7.
-This document is self-contained, so a new Android project can start from it without reading the Go code.
-The Go files are still listed as reference.
+The protocol was verified on a Nikon D70 (fw V2.00), see `docs/PROTOCOL.md` §7.
 
 ---
 
@@ -35,16 +33,15 @@ Out of scope for v1:
 | Does anything else grab the camera? | Unlike macOS's `ptpcamerad`, Android has no system daemon claiming PTP devices. Some OEM "import photos" apps may offer to open the device, but they only claim it if the user picks them. `claimInterface(intf, force = true)` detaches any kernel driver. |
 | Can the intervalometer run with the screen off? | Yes. It needs a **foreground service** (type `connectedDevice`) and a partial wake lock. See §9. |
 | Hardware | The phone needs USB host (OTG) support (`android.hardware.usb.host`). The D70 is USB 1.1 full speed (64-byte packets) with a mini-B socket, so an OTG adapter plus a mini-B cable works. The camera runs on its own battery; the phone only powers the bus. |
-| How much code? | The Go code to port is about 1,500 lines of logic: PTP ≈ 600, Nikon exposure/capture/interval ≈ 880. The Kotlin library will be of similar size, plus Android glue. |
+| How much code? | About 1,500 lines of logic: PTP ≈ 600, Nikon exposure/capture/interval ≈ 880, plus Android glue. |
 
-### 2.1 Porting strategy options
+### 2.1 Implementation options
 
 | Option | Description | Verdict |
 |---|---|---|
-| **A. Rewrite in Kotlin** (recommended) | Port the PTP core, Nikon logic and intervalometer to idiomatic Kotlin: coroutines, Flow, sealed results. | ✅ Best fit. The code is small, Android-native, easy to test on the JVM and debug, and needs no NDK. |
-| B. gomobile bind, transport in Kotlin | Keep the Go core and generate an AAR with `gomobile bind`. Kotlin implements a Go `Transport` interface backed by `UsbDeviceConnection`. | ⚠️ Possible, but adds about 3–5 MB of native code per ABI, a JNI boundary on every USB packet, gomobile's type limits (no slices of structs, no generics, no channels), and harder debugging. Only worth it if the Go code must stay the single source of truth. |
-| C. Go + libusb on Android | Use `libusb_wrap_sys_device` with the file descriptor from `UsbDeviceConnection`. | ❌ Needs cgo, the NDK and a custom libusb build. All cost, no benefit over A. |
-| D. Kotlin Multiplatform | Protocol core in `commonMain`, Android transport in `androidMain`, and a JVM desktop transport (usb4java) later. | Optional future step. Structure option A so the core is a **pure Kotlin/JVM module** with no Android imports; then moving it to KMP later is mechanical. |
+| **A. Pure Kotlin** (recommended) | Write the PTP core, Nikon logic and intervalometer in idiomatic Kotlin: coroutines, Flow, sealed results. | ✅ Best fit. The code is small, Android-native, easy to test on the JVM and debug, and needs no NDK. |
+| B. Native core + libusb | A C/C++ PTP core using `libusb_wrap_sys_device` with the file descriptor from `UsbDeviceConnection`. | ❌ Needs the NDK, a custom libusb build and a JNI boundary on every USB packet. All cost, no benefit over A. |
+| C. Kotlin Multiplatform | Protocol core in `commonMain`, Android transport in `androidMain`, and a JVM desktop transport (usb4java) later. | Optional future step. Structure option A so the core is a **pure Kotlin/JVM module** with no Android imports; then moving it to KMP later is mechanical. |
 
 **Decision: Option A**, with the protocol core in a pure-Kotlin module.
 
@@ -69,7 +66,7 @@ nikon-ptp-android/
 │           ├─ NikonCamera.kt        open, readExposure, setExposure, capture, events
 │           ├─ Intervalometer.kt     plan, validate, run → Flow<IntervalEvent>
 │           └─ fake/FakeCamera.kt    emulated D70 (test fixture, also used for the app's demo mode)
-│   └─ src/test/kotlin/…             JVM unit tests (port of Go tests)
+│   └─ src/test/kotlin/…             JVM unit tests
 ├─ ptp-android/         (Android library, AAR)
 │   └─ src/main/kotlin/…/android/
 │       ├─ UsbPtpTransport.kt        UsbDeviceConnection bulk + interrupt
@@ -157,22 +154,22 @@ Design rules:
 
 ---
 
-## 5. Go → Kotlin porting map
+## 5. Component map
 
-| Go file (v1.1.0) | Kotlin target | Notes |
+| Component | Kotlin file | Notes |
 |---|---|---|
-| `internal/ptp/container.go` | `Container.kt` | Pure byte codec; use `ByteBuffer` with `LITTLE_ENDIAN`. |
-| `internal/ptp/datasets.go` | `Datasets.kt` | DeviceInfo/PropDesc parse **and encode** (the fake needs encode). Integer types only. |
-| `internal/ptp/session.go` | `Session.kt` | Mutex; busy retry (wait 1 s, retry once); `transactionOnce` for polling. |
-| `internal/ptp/transport.go` | `UsbPtpTransport.kt` (ptp-android) | Rewrite for the Android USB API (§8). |
-| `internal/nikon/models.go` | `NikonCodes.kt` | VID/PIDs and constants. |
-| `internal/nikon/camera.go` (Open/Close only) | `NikonCamera.kt` | Curve and tone functions not ported in v1. |
-| `internal/nikon/exposure.go` | `Exposure.kt` | Includes the nominal-shutter snapping (§6.5). |
-| `internal/nikon/capture.go` | `NikonCamera.capture` + `EventPump` | Same completion strategy (§7.2). |
-| `internal/nikon/interval.go` | `Intervalometer.kt` | A cold `Flow`; cancellation replaces `context.Context`. |
-| `internal/nikon/fake.go` | `fake/FakeCamera.kt` | Implements `Transport` + `EventSource`. |
-| `internal/nikon/shoot_test.go`, `internal/ptp/ptp_test.go` | `src/test/…` | Port every test case (§10.1). |
-| `internal/tui/shoot.go` | `app/ui/shoot/*` | Behaviour reference only (row locks, step keys → +/- buttons). |
+| Container codec | `Container.kt` | Pure byte codec; use `ByteBuffer` with `LITTLE_ENDIAN`. |
+| Datasets | `Datasets.kt` | DeviceInfo/PropDesc parse **and encode** (the fake needs encode). Integer types only. |
+| Session | `Session.kt` | Mutex; busy retry (wait 1 s, retry once); `transactionOnce` for polling. |
+| USB transport | `UsbPtpTransport.kt` (ptp-android) | Android USB host API (§8). |
+| Model table, constants | `NikonCodes.kt` | VID/PIDs and constants. |
+| Open / close | `NikonCamera.kt` | No tone-curve functions in v1. |
+| Exposure | `Exposure.kt` | Includes the nominal-shutter snapping (§6.5). |
+| Capture | `NikonCamera.capture` + `EventPump` | Completion strategy in §7.2. |
+| Intervalometer | `Intervalometer.kt` | A cold `Flow`; cancellation stops it. |
+| Fake D70 | `fake/FakeCamera.kt` | Implements `Transport` + `EventSource`. |
+| Tests | `src/test/…` | Every case in §10.1. |
+| Shoot UI | `app/ui/shoot/*` | Row locks, +/- stepping. |
 
 ---
 
@@ -449,7 +446,7 @@ class UsbPtpTransport(
 
 ## 10. Testing plan
 
-### 10.1 JVM unit tests (`ptp-core`, port of the Go tests)
+### 10.1 JVM unit tests (`ptp-core`)
 - **Codecs:**
   - Container encode/decode round-trip;
   - DeviceInfo/PropDesc encode → parse round-trip;
