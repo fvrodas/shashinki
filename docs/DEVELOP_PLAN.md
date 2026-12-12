@@ -260,21 +260,21 @@ selecting a photo shows progress and the photo; rotation keeps the selection.
 **Goal:** parse `.cube` files and apply them to pixels, with strength, as pure Kotlin tested on the JVM.
 
 Tasks:
-- [ ] M5a.1 New module `:develop-core` (Kotlin/JVM, `explicitApi()`, JDK 17, no dependencies but the stdlib).
+- [x] M5a.1 New module `:develop-core` (Kotlin/JVM, `explicitApi()`, JDK 17, no dependencies but the stdlib).
       Register it in `settings.gradle.kts`, the version catalog and `ARCHITECTURE.md` §2 (`app ──► develop-core`).
-- [ ] M5a.2 `CubeParser.parse(text: Sequence<String>): Lut`. It supports:
+- [x] M5a.2 `CubeParser.parse(text: Sequence<String>): Lut`. It supports:
   - `TITLE`, `LUT_3D_SIZE` (2–256), `LUT_1D_SIZE` (2–65536), `DOMAIN_MIN` / `DOMAIN_MAX`, `#` comments and blank lines;
   - the red-fastest data order, and CRLF line endings.
   It fails with a typed `CubeException`: `MissingSize`, `WrongEntryCount(expected, got)`, `BadNumber(line)`,
   `BadDomain`, `SizeOutOfRange`, `Both1DAnd3D` (unsupported). It also caps file size at 32 MB, so a malformed import
   can't exhaust memory.
-- [ ] M5a.3 `Lut` (sealed: `Lut3D(size, FloatArray)`, `Lut1D(size, FloatArray)`), with `title` and `domain`.
-- [ ] M5a.4 `LutApplier.apply(src: IntArray /*ARGB*/, dst: IntArray, lut, strength: Float)`. It uses **tetrahedral**
+- [x] M5a.3 `Lut` (sealed: `Lut3D(size, FloatArray)`, `Lut1D(size, FloatArray)`), with `title` and `domain`.
+- [x] M5a.4 `LutApplier.apply(src: IntArray /*ARGB*/, dst: IntArray, lut, strength: Float)`. It uses **tetrahedral**
       interpolation for 3D (more accurate than trilinear on hue edges, with the same cost) and linear interpolation
       for 1D. Domain scaling, alpha passed through, `strength ∈ [0,1]` blended as
       `out = in + (lut(in) − in)·s` in 8-bit sRGB, rounded and clamped. Run over row bands with a configurable
       parallelism (the app passes `Dispatchers.Default`).
-- [ ] M5a.5 `FilmLooks`: four film-era looks, each a parametric transform (per-channel tone curves, a saturation
+- [x] M5a.5 `FilmLooks`: four film-era looks, each a parametric transform (per-channel tone curves, a saturation
       and hue matrix, split toning, a black-point lift) baked into a 33³ `Lut3D` in code. They are tuned by eye
       against a colour chart and skin tones; they are not measured from real stock. Generic names, no brands (D46):
 
@@ -286,7 +286,7 @@ Tasks:
       | **Mono 400** | Classic high-speed black-and-white negative | Panchromatic mix (R 0.30 / G 0.59 / B 0.11 with a slight red bias), punchy S-curve, lifted toe |
 
       Generation runs once per process, lazily, takes a few ms, and is cached.
-- [ ] M5a.6 `JpegMetadata` (pure Kotlin, used by M8): a JPEG segment reader and writer. It
+- [x] M5a.6 `JpegMetadata` (pure Kotlin, used by M8): a JPEG segment reader and writer. It
   - finds the EXIF APP1 segment;
   - reads Orientation and DateTimeOriginal (IFD0 and the EXIF sub-IFD);
   - unlinks IFD1 (the thumbnail) by setting IFD0's next-IFD offset to 0, with byte order respected;

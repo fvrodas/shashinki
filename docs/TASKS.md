@@ -129,7 +129,7 @@ Implements `docs/DEVELOP_PLAN.md`; one commit per milestone. The task lists live
   - [ ] Manual: read Camera details → Card on a D70 (JPEG, NEF and NEF+JPEG shots), record the facts in `docs/PROTOCOL.md`
 - [ ] M3 `PhotoLibrary` (in-memory)
 - [ ] M4 Develop tab and photo grid
-- [ ] M5a `develop-core`: `.cube` parser, LUT engine, film looks, JPEG metadata
+- [x] M5a `develop-core`: `.cube` parser, LUT engine, film looks, JPEG metadata
 - [ ] M5b LUT library and import
 - [ ] M6 LUT picker
 - [ ] M7 Editor with the strength slider

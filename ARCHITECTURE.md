@@ -39,16 +39,19 @@ The camera runs on its own battery. The phone only powers the bus. Photos are wr
 |---|---|---|---|---|
 | `ptp-core` | Kotlin/JVM library | `dev.shashinki.ptp`, `dev.shashinki.ptp.nikon` | `kotlinx-coroutines-core` | Wire codecs, `Session`, Nikon camera logic, exposure model, capture, intervalometer, `FakeCamera` |
 | `ptp-android` | Android library (AAR) | `dev.shashinki.ptp.android` | `ptp-core`, `androidx.core` | USB transport, device discovery, permission, connector |
+| `develop-core` | Kotlin/JVM library | `dev.shashinki.develop` | stdlib only | `.cube` parsing, LUT application with strength, film looks, in-memory JPEG metadata (EXIF/XMP) splicing |
 | `app` | Android application | `dev.shashinki.app` | `ptp-core`, `ptp-android`, Compose, Hilt | UI, `CameraRepository`, `IntervalService`, notifications |
 
 Dependencies only point downward:
 
 ```
 app ──► ptp-android ──► ptp-core
- └──────────────────────►┘
+ ├──────────────────────►┘
+ └──► develop-core
 ```
 
-- `ptp-core` must never import `android.*`. That keeps it testable on the JVM and ready for Kotlin Multiplatform (`commonMain`) later.
+- `ptp-core` and `develop-core` must never import `android.*`.
+- `develop-core` knows nothing about PTP; it works on `IntArray` ARGB pixels and JPEG bytes. That keeps it testable on the JVM and ready for Kotlin Multiplatform (`commonMain`) later.
 - `ptp-android` contains no UI and no Hilt. It is a plain library that another app could use.
 - `app` is the only place with DI, Compose and Android services.
 
@@ -98,6 +101,18 @@ That keeps it testable with virtual time, and it can be reused for other capture
 | `ptp/nikon/fake/FakeCard.kt` | `FakeCard` / `FakeObject`: the fake's card (a folder of files; captures add files from an injectable factory) |
 
 Tests (JVM) are in `ptp-core/src/test/kotlin/dev/shashinki/ptp/{CodecTest,SessionTest,ObjectInfoTest}.kt` and `…/nikon/{ExposureFormatTest,NikonCameraTest,IntervalometerTest,CardTest}.kt`.
+
+### 2.2a `develop-core` source files (`dev.shashinki.develop`)
+
+| File | Contents |
+|---|---|
+| `Lut.kt` | `Lut` (sealed: `Lut3D`, `Lut1D`), `Lut3D.generate` / `identity` |
+| `CubeParser.kt` | `.cube` reader (Adobe Cube LUT Specification 1.0), `CubeException.*` |
+| `LutApplier.kt` | Applies a `Lut` to ARGB pixels at a strength: tetrahedral 3D, baked 1D; thread-safe for row bands |
+| `FilmLooks.kt` | `FilmLook`: Portrait 400, Slide 50, Cine 500T, Mono 400, generated as 33³ tables (D46) |
+| `JpegMetadata.kt` | JPEG segments: read `ExifData`, unlink the EXIF thumbnail, build EXIF and XMP APP1 segments, `splice` (D45) |
+
+Tests (JVM): `develop-core/src/test/kotlin/dev/shashinki/develop/{CubeParserTest,LutApplierTest,FilmLooksTest,JpegMetadataTest}.kt`.
 
 ### 2.3 `ptp-android` source files (`dev.shashinki.ptp.android`)
 
@@ -419,6 +434,9 @@ It implements `Transport` + `EventSource` and emulates a D70 at the container le
 
 | D39 | Card reads through `NikonCamera` with a `DownloadMethod` (PARTIAL: GetPartialObject 0x101B in 512 KB chunks; WHOLE: GetObject 0x1009) resolved at open | USB 1.1 transfers take seconds. Chunks let a capture interleave, allow cancellation between chunks, and give exact progress | Always GetObject (blocks the session for seconds); a streaming `Transport` API (a larger change to a blocking interface) |
 | D40 | The Develop tab develops JPEG objects only. A NEF+JPEG pair uses the JPEG; a NEF on its own is listed but disabled. `ObjectKind` classifies by format code and extension | Android can't decode NEF, and a RAW decoder has licence and size costs. Bodies may report NEF as 0x3000 | Developing the NEF's embedded preview (small on the D70; to be confirmed) |
+| D43 | New pure-Kotlin `develop-core` module for `.cube` parsing, LUT application, film looks and JPEG metadata splicing | JVM-testable, no Android, and it keeps image processing out of `ptp-core` (which is about PTP) | Putting it in `app` (Robolectric-only tests); in `ptp-core` (wrong responsibility) |
+| D45 | Export metadata: the original EXIF APP1 segment is spliced verbatim into the new JPEG, with IFD1 (the old thumbnail) unlinked; the LUT and strength go in an XMP segment | Keeps every camera tag, including the MakerNote, with no temp file and no EXIF rewriter | `ExifInterface.saveAttributes` (needs a file or descriptor and writes a temp file; a tag whitelist drops the MakerNote) |
+| D46 | Four built-in film looks generated in code under generic names (Portrait 400, Slide 50, Cine 500T, Mono 400) | Rule 8 (no third-party LUT files). Generic names avoid implying a film maker's endorsement or a measured emulation | Shipping downloaded film LUTs; naming them after film stocks |
 
 Add new decisions at the end. Don't rewrite old ones; mark them "superseded by D*n*".
 

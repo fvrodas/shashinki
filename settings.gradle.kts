@@ -18,4 +18,5 @@ rootProject.name = "shashinki"
 
 include(":ptp-core")
 include(":ptp-android")
+include(":develop-core")
 include(":app")
