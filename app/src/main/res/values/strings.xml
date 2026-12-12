@@ -32,6 +32,7 @@
     <string name="tab_control">Control</string>
     <string name="tab_interval">Interval</string>
     <string name="tab_log">Log</string>
+    <string name="tab_develop">Develop</string>
     <string name="tab_running">Interval running</string>
     <string name="refresh">Re-read</string>
     <string name="refresh_description">Re-read the camera settings</string>
@@ -160,6 +161,8 @@
     <string name="error_generic">Something went wrong (%1$s)</string>
     <string name="error_store_full">Memory card is full</string>
     <string name="error_no_card">No memory card in the camera</string>
+    <string name="error_card_not_supported">This camera can\'t send pictures to the phone</string>
+    <string name="error_object_gone">That photo is no longer on the card</string>
     <string name="error_out_of_focus">Couldn\'t focus — switch the lens to M or aim at a contrasty subject</string>
     <string name="error_no_capture">This camera doesn\'t support remote capture</string>
     <string name="error_refused">Camera refused the change (mode dial / lock the aperture ring at minimum)</string>
@@ -224,4 +227,29 @@
         <item quantity="one">%1$d shot failed</item>
         <item quantity="other">%1$d shots failed in a row</item>
     </plurals>
+    <!-- Develop tab -->
+    <string name="develop_card">Card</string>
+    <plurals name="develop_count">
+        <item quantity="one">%1$d photo</item>
+        <item quantity="other">%1$d photos</item>
+    </plurals>
+    <string name="develop_refresh">Refresh</string>
+    <string name="develop_loading">Reading the card…</string>
+    <string name="develop_empty_title">No photos on the card</string>
+    <string name="develop_empty_body">Photos you take show up here. They stay on the camera\'s card; nothing is saved on the phone until you export.</string>
+    <string name="develop_no_card_body">Insert a memory card to see its photos.</string>
+    <string name="develop_unsupported_body">This camera can\'t list or send its photos over USB.</string>
+    <string name="develop_retry">Try again</string>
+    <string name="develop_paused">Card reads paused while an interval runs</string>
+    <string name="develop_badge_raw">RAW</string>
+    <string name="develop_badge_pair">NEF+JPG</string>
+    <string name="develop_raw_only">RAW files can\'t be developed on the phone. Shoot RAW+JPEG to develop the JPEG.</string>
+    <string name="develop_paused_message">Photos can\'t be read from the card while an interval runs</string>
+    <string name="develop_downloading">Reading %1$s</string>
+    <string name="develop_percent">%1$d%%</string>
+    <string name="develop_cancel">Cancel</string>
+    <string name="develop_back">Back</string>
+    <string name="develop_photo_description">%1$s, %2$s</string>
+    <string name="develop_photo_description_raw">%1$s, %2$s, RAW, can\'t be developed</string>
+    <string name="develop_photo_description_pair">%1$s, %2$s, RAW and JPEG</string>
 </resources>

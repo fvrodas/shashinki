@@ -61,10 +61,11 @@ enum class ShootTab(@DrawableRes val icon: Int, val label: Int) {
     CONTROL(R.drawable.px_target, R.string.tab_control),
     INTERVAL(R.drawable.px_clock, R.string.tab_interval),
     LOG(R.drawable.px_journal, R.string.tab_log),
+    DEVELOP(R.drawable.px_image, R.string.tab_develop),
 }
 
 /**
- * The connected screen: the header with live status, and three tabs (Control, Interval, Log).
+ * The connected screen: the header with live status, and four tabs (Control, Interval, Log, Develop).
  * Phones get a bottom tab bar; wide landscape windows get a side rail and two-column tabs.
  */
 @Composable
@@ -80,6 +81,7 @@ fun ShootScreen(
     onSettings: () -> Unit = {},
     onPresets: () -> Unit = {},
     interval: @Composable (wide: Boolean, goTo: (ShootTab) -> Unit) -> Unit = { _, _ -> },
+    develop: @Composable (wide: Boolean, contentPadding: PaddingValues, modifier: Modifier) -> Unit = { _, _, _ -> },
 ) {
     var tab by rememberSaveable { mutableStateOf(ShootTab.CONTROL) }
     var confirmEject by rememberSaveable { mutableStateOf(false) }
@@ -89,7 +91,7 @@ fun ShootScreen(
         val wide = maxWidth >= WIDE && maxWidth > maxHeight
         val body: @Composable (Modifier) -> Unit = { m ->
             Box(m) {
-                TabContent(tab, state, wide, onStep, onSelect, onCapture, onRefresh, onPresets, interval, goTo = { tab = it })
+                TabContent(tab, state, wide, onStep, onSelect, onCapture, onRefresh, onPresets, interval, develop, goTo = { tab = it })
                 Toast(snackbar, Modifier.align(Alignment.BottomCenter))
             }
         }
@@ -141,6 +143,7 @@ private fun TabContent(
     onRefresh: () -> Unit,
     onPresets: () -> Unit,
     interval: @Composable (Boolean, (ShootTab) -> Unit) -> Unit,
+    develop: @Composable (Boolean, PaddingValues, Modifier) -> Unit,
     goTo: (ShootTab) -> Unit,
 ) {
     val sides = WindowInsets.safeDrawing.only(if (wide) WindowInsetsSides.End + WindowInsetsSides.Bottom else WindowInsetsSides.Horizontal)
@@ -153,6 +156,7 @@ private fun TabContent(
             contentPadding = padding,
             modifier = Modifier.windowInsetsPadding(sides),
         )
+        ShootTab.DEVELOP -> develop(wide, padding, Modifier.windowInsetsPadding(sides))
         else -> Column(
             Modifier
                 .fillMaxSize()

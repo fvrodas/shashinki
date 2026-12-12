@@ -7,6 +7,7 @@ import dev.shashinki.ptp.PtpResponseException
 import dev.shashinki.ptp.PtpTransportException
 import dev.shashinki.ptp.android.ConnectException
 import dev.shashinki.ptp.nikon.CaptureException
+import dev.shashinki.ptp.nikon.CardException
 import dev.shashinki.ptp.nikon.ExposureException
 import dev.shashinki.ptp.nikon.ExposureMode
 import dev.shashinki.ptp.nikon.Kind
@@ -19,6 +20,9 @@ fun describeError(error: Throwable): UiText = when (error) {
     is CaptureException.NoCard -> UiText(R.string.error_no_card)
     is CaptureException.OutOfFocus -> UiText(R.string.error_out_of_focus)
     is CaptureException.NoCapture -> UiText(R.string.error_no_capture)
+    is CardException.NoCard -> UiText(R.string.error_no_card)
+    is CardException.NotSupported -> UiText(R.string.error_card_not_supported)
+    is CardException.ObjectGone -> UiText(R.string.error_object_gone)
     is ExposureException.Locked -> describeLock(error.lock)
     is ExposureException.Refused -> UiText(R.string.error_refused)
     is ExposureException.NotOffered -> UiText(R.string.error_not_offered, kindName(error.kind))

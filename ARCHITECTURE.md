@@ -157,6 +157,8 @@ capture confirmed through split interrupt packets. `AndroidUsbIo`, permission an
 | `data/develop/CardPhoto.kt` | A Develop grid tile; NEF+JPEG pairing; lone NEFs not developable (D40) |
 | `data/develop/PhotoLibrary.kt`, `data/develop/ByteLru.kt` | Card listing, thumbnails and originals in memory only (D44), paused during interval runs (D41), trimmed on `onTrimMemory`, dropped on disconnect |
 | `data/develop/RenderedDemoCamera.kt` | Demo card of rendered photos (Canvas → JPEG in memory) with D70-like EXIF and thumbnails |
+| `data/develop/Developer.kt` | `ImageDecoder` seam and `AndroidImageDecoder` (subsampled, upright previews; thumbnails) |
+| `ui/develop/DevelopTab.kt`, `ui/develop/DevelopViewModel.kt` | Develop tab: card grid (badges, states, paused note, pull to refresh), download overlay, photo pane; steps Library → Picker → Editor with Back |
 | `res/mipmap-anydpi/ic_launcher*.xml`, `res/drawable/ic_launcher_*.xml` | Adaptive icon (lens aperture on amber) with a themed monochrome layer |
 
 Tests (81): repository, controller, journal and ViewModel tests on the JVM with `FakeCameraLink` (real `NikonCamera` + `FakeCamera`,
@@ -321,7 +323,11 @@ ConnectViewModel / ShootViewModel / IntervalViewModel ◄── collect ── r
 - Errors and locks become `UiText` (`describeError`, `describeLock`) and are resolved from `strings.xml` (plan §9.3).
 - **Design** (the `redesign` prototype): dark only, Departure Mono everywhere, hairline rules instead of cards,
   uppercase metadata labels, one accent colour for the shutter, recording and errors (D30).
-- **Tabs:** the Shoot screen has Control, Interval and Log tabs held in `rememberSaveable` state (D31).
+- **Tabs:** the Shoot screen has Control, Interval, Log and Develop tabs held in `rememberSaveable` state (D31).
+- **Develop tab:** a grid of the card's photos (thumbnails, `RAW` / `NEF+JPG` badges, newest first). Tapping a JPEG
+  downloads it into memory with a progress overlay (Cancel), then opens the photo pane; a lone NEF explains why it
+  can't be developed. Back steps editor → picker → grid (`BackHandler`). Wide windows show grid | photo side by side.
+  `DevelopViewModel` is activity-scoped, so leaving the tab keeps the step; a disconnect returns to the grid.
 - **Header LCD** (D37): a camera-style top display under the wordmark and model. It shows shutter, aperture and ISO in
   14-segment digits (DSEG14 Classic, OFL; `~` draws the unlit segments behind them) (pending ± values, blinking while written or exposing), and a status line with the mode,
   PTP, WR (writing) and `INT 003/010` flags, a four-bar battery (blinking below 20%) and frames left. Tapping it

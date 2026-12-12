@@ -229,19 +229,18 @@ Tests (JVM, `FakeCameraLink` with the real `NikonCamera`, as the existing reposi
 **Goal:** the fourth tab is visible and shows the card. Selecting a photo downloads it. Nothing is applied yet.
 
 Tasks:
-- [ ] M4.1 `ShootTab.DEVELOP` with a new pixel icon (`px_develop.xml`, drawn in the Memory-set style or taken from that
-      set: Apache-2.0, add to `licenses/`) and `tab_develop` in `strings.xml`. Check that four keys fit the bottom bar
+- [x] M4.1 `ShootTab.DEVELOP` with the existing `px_image` pixel icon (Memory set, already licensed) and `tab_develop` in `strings.xml`. Check that four keys fit the bottom bar
       at 360 dp, and the side rail in landscape.
-- [ ] M4.2 `ui/develop/DevelopViewModel`: the step machine (`Library | LutPicker | Editor`), the selected photo,
+- [x] M4.2 `ui/develop/DevelopViewModel`: the step machine (`Library | LutPicker | Editor`), the selected photo,
       download progress. Uses `SavedStateHandle`.
-- [ ] M4.3 `ui/develop/LibraryPane`: a `LazyVerticalGrid` (adaptive, min 96 dp cells, 3–4 columns on phones) with
+- [x] M4.3 `ui/develop/LibraryPane`: a `LazyVerticalGrid` (adaptive, min 96 dp cells, 3–4 columns on phones) with
       square thumbnails, a filename caption, `RAW` / `NEF+JPG` badges, a disabled look for undevelopable items,
       newest first, pull-to-refresh, and empty / no-card / paused / error states in the design's components
       (`Meta`, `Rule`, `Toast`; tokens from `Shashinki.colors` / `Shashinki.type`).
-- [ ] M4.4 Selecting a photo starts the download, with a progress overlay (percentage plus a Cancel button), then moves
+- [x] M4.4 Selecting a photo starts the download, with a progress overlay (percentage plus a Cancel button), then moves
       to the `LutPicker` step. For now the step shows only the downloaded image (a placeholder until M6).
-- [ ] M4.5 Wide layout (≥ 600 dp landscape): grid | selected-photo panel, following the other tabs' two-column split.
-- [ ] M4.6 Back inside the tab steps back. Leaving the tab keeps the step. Disconnecting the camera ends the
+- [x] M4.5 Wide layout (≥ 600 dp landscape): grid | selected-photo panel, following the other tabs' two-column split.
+- [x] M4.6 Back inside the tab steps back. Leaving the tab keeps the step. Disconnecting the camera ends the
       session and drops all photo memory (Q1, D44). An export already in progress finishes, because it holds its own
       copy of the bytes.
 

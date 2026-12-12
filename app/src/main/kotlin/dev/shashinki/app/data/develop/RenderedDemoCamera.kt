@@ -8,6 +8,8 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.Shader
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.scale
 import dev.shashinki.app.data.DemoCamera
 import dev.shashinki.develop.ExifData
 import dev.shashinki.develop.JpegMetadata
@@ -50,7 +52,7 @@ class RenderedDemoCamera @Inject constructor() : DemoCamera {
     }
 
     private fun photo(name: String, scene: Scene, time: LocalDateTime, camera: FakeCamera): FakeObject {
-        val bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(WIDTH, HEIGHT)
         scene.draw(Canvas(bitmap), WIDTH.toFloat(), HEIGHT.toFloat())
         val thumb = thumbnail(bitmap)
         val jpeg = jpeg(bitmap, 90)
@@ -79,7 +81,7 @@ class RenderedDemoCamera @Inject constructor() : DemoCamera {
     }
 
     private fun FakeObject.withThumb(scene: Scene): FakeObject {
-        val bitmap = Bitmap.createBitmap(WIDTH / 4, HEIGHT / 4, Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(WIDTH / 4, HEIGHT / 4)
         scene.draw(Canvas(bitmap), bitmap.width.toFloat(), bitmap.height.toFloat())
         val thumb = thumbnail(bitmap)
         bitmap.recycle()
@@ -88,11 +90,11 @@ class RenderedDemoCamera @Inject constructor() : DemoCamera {
 
     /** 160×120 like a D70 thumbnail: the 3:2 frame letterboxed on black. */
     private fun thumbnail(src: Bitmap): ByteArray {
-        val out = Bitmap.createBitmap(160, 120, Bitmap.Config.ARGB_8888)
+        val out = createBitmap(160, 120)
         val c = Canvas(out)
         c.drawColor(Color.BLACK)
         val h = 160 * src.height / src.width
-        val scaled = Bitmap.createScaledBitmap(src, 160, h, true)
+        val scaled = src.scale(160, h)
         c.drawBitmap(scaled, 0f, (120 - h) / 2f, null)
         scaled.recycle()
         return jpeg(out, 80).also { out.recycle() }

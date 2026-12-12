@@ -128,7 +128,8 @@ Implements `docs/DEVELOP_PLAN.md`; one commit per milestone. The task lists live
 - [x] M2 Transport check and Camera details card probe
   - [ ] Manual: read Camera details → Card on a D70 (JPEG, NEF and NEF+JPEG shots), record the facts in `docs/PROTOCOL.md`
 - [x] M3 `PhotoLibrary` (in-memory), rendered demo card
-- [ ] M4 Develop tab and photo grid
+- [x] M4 Develop tab and photo grid
+  - Verified on the Pixel 6a emulator with the demo camera: grid with badges, open a photo, Back, a shot adds a tile, landscape grid | photo
 - [x] M5a `develop-core`: `.cube` parser, LUT engine, film looks, JPEG metadata
 - [ ] M5b LUT library and import
 - [ ] M6 LUT picker

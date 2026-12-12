@@ -31,6 +31,9 @@ import dev.shashinki.app.R
 import dev.shashinki.app.data.CameraState
 import dev.shashinki.app.ui.connect.ConnectScreen
 import dev.shashinki.app.ui.connect.ConnectViewModel
+import dev.shashinki.app.ui.develop.DevelopMessage
+import dev.shashinki.app.ui.develop.DevelopTab
+import dev.shashinki.app.ui.develop.DevelopViewModel
 import dev.shashinki.app.ui.shoot.ShootMessage
 import dev.shashinki.app.ui.shoot.ShootScreen
 import dev.shashinki.app.ui.shoot.ShootViewModel
@@ -56,6 +59,7 @@ private fun ShootRoute(
     intervalVm: IntervalViewModel = hiltViewModel(),
     settingsVm: SettingsViewModel = hiltViewModel(),
     presetsVm: PresetsViewModel = hiltViewModel(),
+    developVm: DevelopViewModel = hiltViewModel(),
 ) {
     val interval by intervalVm.state.collectAsStateWithLifecycle()
     val presets by presetsVm.state.collectAsStateWithLifecycle()
@@ -97,6 +101,11 @@ private fun ShootRoute(
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { snackbar.showSnackbar(messageText(it)) }
     }
+    val developText = developMessageText()
+    LaunchedEffect(developVm) {
+        developVm.messages.collect { snackbar.showSnackbar(developText(it)) }
+    }
+    val develop by developVm.state.collectAsStateWithLifecycle()
     val presetText = presetMessageText()
     LaunchedEffect(presetsVm) {
         presetsVm.messages.collect { snackbar.showSnackbar(presetText(it)) }
@@ -139,7 +148,33 @@ private fun ShootRoute(
                 onPresets = { showPresets = true },
             )
         },
+        develop = { wide, padding, modifier ->
+            DevelopTab(
+                state = develop,
+                wide = wide,
+                onSelect = developVm::select,
+                onCancelDownload = developVm::cancelDownload,
+                onBack = { developVm.back() },
+                onRefresh = developVm::refresh,
+                thumbnail = developVm::thumbnail,
+                contentPadding = padding,
+                modifier = modifier,
+            )
+        },
     )
+}
+
+/** Resolves snackbar text for a Develop message. */
+@Composable
+private fun developMessageText(): (DevelopMessage) -> String {
+    val resources = LocalResources.current
+    return { m ->
+        when (m) {
+            is DevelopMessage.Failed -> describeError(m.error).resolve(resources)
+            DevelopMessage.RawOnly -> resources.getString(R.string.develop_raw_only)
+            DevelopMessage.Paused -> resources.getString(R.string.develop_paused_message)
+        }
+    }
 }
 
 /** Resolves snackbar text for a message. */

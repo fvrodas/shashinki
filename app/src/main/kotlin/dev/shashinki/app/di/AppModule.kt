@@ -12,6 +12,8 @@ import dev.shashinki.app.data.CameraLink
 import dev.shashinki.app.data.DataStorePresets
 import dev.shashinki.app.data.DataStoreSettings
 import dev.shashinki.app.data.DemoCamera
+import dev.shashinki.app.data.develop.AndroidImageDecoder
+import dev.shashinki.app.data.develop.ImageDecoder
 import dev.shashinki.app.data.develop.RenderedDemoCamera
 import dev.shashinki.app.data.PresetStore
 import dev.shashinki.app.data.SettingsStore
@@ -60,6 +62,13 @@ abstract class BindingsModule {
 abstract class DemoModule {
     @Binds
     abstract fun demoCamera(impl: RenderedDemoCamera): DemoCamera
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class DevelopModule {
+    @Binds
+    abstract fun imageDecoder(impl: AndroidImageDecoder): ImageDecoder
 }
 
 @Module
