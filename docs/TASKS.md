@@ -127,7 +127,7 @@ Implements `docs/DEVELOP_PLAN.md`; one commit per milestone. The task lists live
 - [x] M1 `ptp-core` card objects: ObjectInfo, object operations, `listObjects` / `thumbnail` / `download`, `FakeCard`
 - [x] M2 Transport check and Camera details card probe
   - [ ] Manual: read Camera details → Card on a D70 (JPEG, NEF and NEF+JPEG shots), record the facts in `docs/PROTOCOL.md`
-- [ ] M3 `PhotoLibrary` (in-memory)
+- [x] M3 `PhotoLibrary` (in-memory), rendered demo card
 - [ ] M4 Develop tab and photo grid
 - [x] M5a `develop-core`: `.cube` parser, LUT engine, film looks, JPEG metadata
 - [ ] M5b LUT library and import

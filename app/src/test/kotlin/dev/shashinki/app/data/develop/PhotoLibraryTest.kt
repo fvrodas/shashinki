@@ -1,0 +1,219 @@
+package dev.shashinki.app.data.develop
+
+import dev.shashinki.app.data.CameraRepository
+import dev.shashinki.app.data.CameraState
+import dev.shashinki.app.data.FakeCameraLink
+import dev.shashinki.app.data.testCameraConfig
+import dev.shashinki.ptp.Ptp
+import dev.shashinki.ptp.nikon.ObjectKind
+import dev.shashinki.ptp.nikon.fake.FakeCamera
+import dev.shashinki.ptp.nikon.fake.FakeObject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.last
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class PhotoLibraryTest {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val link = FakeCameraLink().apply { config = testCameraConfig.copy(downloadChunk = 1_000) }
+    private val running = MutableStateFlow(false)
+
+    @After
+    fun tearDown() = scope.cancel()
+
+    private fun card(fake: FakeCamera) = fake.card.apply {
+        add(FakeObject.jpeg("DSC_0001.JPG", FakeObject.date(10), size = 3_500))
+        add(FakeObject.nef("DSC_0002.NEF", FakeObject.date(20)))
+        add(FakeObject.jpeg("DSC_0002.JPG", FakeObject.date(20)))
+        add(FakeObject.nef("DSC_0003.NEF", FakeObject.date(30)))
+        add(FakeObject("NCFL.DAT", Ptp.OFC_UNDEFINED, ByteArray(10), captureDate = FakeObject.date(40)))
+    }
+
+    private fun setup(): Triple<FakeCamera, CameraRepository, PhotoLibrary> {
+        val fake = link.plug()
+        card(fake)
+        val repo = CameraRepository(link, testCameraConfig, scope)
+        return Triple(fake, repo, PhotoLibrary(repo, running, scope))
+    }
+
+    private suspend fun PhotoLibrary.ready(count: Int? = null): LibraryState.Ready = withTimeout(5_000) {
+        state.filterIsInstance<LibraryState.Ready>().first { !it.refreshing && (count == null || it.photos.size == count) }
+    }
+
+    @Test
+    fun `lists the card with NEF+JPEG pairs folded and other files left out`() = runBlocking<Unit> {
+        val (_, _, lib) = setup()
+        val photos = lib.ready().photos
+        assertEquals(listOf("DSC_0003.NEF", "DSC_0002.JPG", "DSC_0001.JPG"), photos.map { it.filename })
+        assertEquals(listOf(ObjectKind.RAW, ObjectKind.JPEG, ObjectKind.JPEG), photos.map { it.kind })
+        assertEquals(listOf(false, true, false), photos.map { it.rawSibling })
+        assertEquals(listOf(false, true, true), photos.map { it.developable })
+    }
+
+    @Test
+    fun `a capture adds a tile through ObjectAdded without listing again`() = runBlocking<Unit> {
+        val (fake, repo, lib) = setup()
+        lib.ready(3)
+        val listings = fake.count(Ptp.OC_GET_OBJECT_HANDLES)
+        repo.capture()
+        val photos = lib.ready(4).photos
+        assertEquals("DSC_0006.JPG", photos.first().filename)
+        assertEquals(listings, fake.count(Ptp.OC_GET_OBJECT_HANDLES))
+    }
+
+    @Test
+    fun `thumbnails are cached in memory`() = runBlocking<Unit> {
+        val (fake, _, lib) = setup()
+        val photo = lib.ready().photos.last()
+        val first = lib.thumbnail(photo)
+        assertContentEquals(FakeObject.pattern(256, "DSC_0001.JPG".hashCode() + 1), first)
+        assertContentEquals(first, lib.thumbnail(photo))
+        assertEquals(1, fake.count(Ptp.OC_GET_THUMB))
+        assertContentEquals(first, lib.cachedThumbnail(photo))
+    }
+
+    @Test
+    fun `downloads are exact, kept for the last three photos, and not repeated`() = runBlocking<Unit> {
+        val (fake, repo, lib) = setup()
+        lib.ready()
+        repeat(2) { repo.capture() }
+        val jpegs = lib.ready(5).photos.filter { it.developable }
+        assertEquals(4, jpegs.size)
+
+        val oldest = jpegs.last() // DSC_0001: 3 500 bytes in 4 chunks
+        val states = lib.download(oldest).toList()
+        assertEquals(listOf(1_000L, 2_000L, 3_000L, 3_500L), states.filterIsInstance<DownloadState.Progress>().map { it.received })
+        assertContentEquals(FakeObject.pattern(3_500, "DSC_0001.JPG".hashCode()), assertIs<DownloadState.Done>(states.last()).bytes)
+
+        val reads = fake.count(Ptp.OC_GET_PARTIAL_OBJECT)
+        assertIs<DownloadState.Done>(lib.download(oldest).toList().single())
+        assertEquals(reads, fake.count(Ptp.OC_GET_PARTIAL_OBJECT))
+
+        jpegs.dropLast(1).forEach { lib.download(it).last() }
+        assertEquals(3, lib.heldOriginals)
+        assertFalse(lib.isDownloaded(oldest))
+        assertTrue(jpegs.dropLast(1).all(lib::isDownloaded))
+    }
+
+    @Test
+    fun `a cancelled download keeps nothing`() = runBlocking<Unit> {
+        val (_, _, lib) = setup()
+        val photo = lib.ready().photos.last()
+        assertEquals(2, lib.download(photo).take(2).toList().size)
+        assertFalse(lib.isDownloaded(photo))
+        assertEquals(0, lib.heldOriginals)
+    }
+
+    @Test
+    fun `disconnecting drops everything`() = runBlocking<Unit> {
+        val (_, repo, lib) = setup()
+        val photo = lib.ready().photos.last()
+        lib.thumbnail(photo)
+        lib.download(photo).last()
+        assertTrue(lib.heldBytes > 0)
+        repo.disconnect()
+        withTimeout(5_000) { lib.state.first { it == LibraryState.Idle } }
+        assertEquals(0L, lib.heldBytes)
+        assertNull(lib.cachedThumbnail(photo))
+    }
+
+    @Test
+    fun `card reads pause during an interval run and catch up after`() = runBlocking<Unit> {
+        val (fake, repo, lib) = setup()
+        val photos = lib.ready(3).photos
+        val cached = photos.last()
+        lib.thumbnail(cached)
+        lib.download(cached).last()
+        running.value = true
+        withTimeout(5_000) { lib.paused.first { it } }
+
+        val thumbs = fake.count(Ptp.OC_GET_THUMB)
+        assertNull(lib.thumbnail(photos[1]))
+        assertEquals(thumbs, fake.count(Ptp.OC_GET_THUMB))
+        assertFailsWith<LibraryPausedException> { lib.download(photos[1]).toList() }
+        // Cached data still serves.
+        assertTrue(lib.thumbnail(cached) != null)
+        assertIs<DownloadState.Done>(lib.download(cached).toList().single())
+
+        // A shot during the run is listed only once the run ends.
+        val infos = fake.count(Ptp.OC_GET_OBJECT_INFO)
+        repo.capture()
+        kotlinx.coroutines.delay(200)
+        assertEquals(3, (lib.state.value as LibraryState.Ready).photos.size)
+        assertEquals(infos, fake.count(Ptp.OC_GET_OBJECT_INFO))
+        running.value = false
+        assertEquals("DSC_0006.JPG", lib.ready(4).photos.first().filename)
+    }
+
+    @Test
+    fun `a lost link during a download fails the camera`() = runBlocking<Unit> {
+        val (fake, repo, lib) = setup()
+        val photo = lib.ready().photos.last()
+        assertFailsWith<Exception> {
+            lib.download(photo).collect { if (it is DownloadState.Progress) fake.close() }
+        }
+        withTimeout(5_000) { repo.state.first { it is CameraState.Failed } }
+        withTimeout(5_000) { lib.state.first { it == LibraryState.Idle } }
+        assertFalse(lib.isDownloaded(photo))
+    }
+
+    @Test
+    fun `no card`() = runBlocking<Unit> {
+        val fake = link.plug()
+        fake.cardInserted = false
+        val repo = CameraRepository(link, testCameraConfig, scope)
+        val lib = PhotoLibrary(repo, running, scope)
+        withTimeout(5_000) { lib.state.first { it == LibraryState.NoCard } }
+    }
+
+    @Test
+    fun `low memory keeps only the original being edited`() = runBlocking<Unit> {
+        val (_, repo, lib) = setup()
+        lib.ready()
+        repo.capture()
+        val jpegs = lib.ready(4).photos.filter { it.developable }
+        jpegs.forEach { lib.download(it).last() }
+        assertEquals(3, lib.heldOriginals)
+        lib.editingKey = jpegs.first().key
+        @Suppress("DEPRECATION")
+        lib.onTrimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
+        assertEquals(1, lib.heldOriginals)
+        assertTrue(lib.isDownloaded(jpegs.first()))
+        @Suppress("DEPRECATION")
+        lib.onTrimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
+        assertEquals(0L, lib.heldBytes)
+    }
+
+    @Test
+    fun `byte LRU bounds bytes and entries`() {
+        val lru = ByteLru(maxBytes = 10)
+        lru.put("a", ByteArray(4))
+        lru.put("b", ByteArray(4))
+        lru["a"] // touch a
+        lru.put("c", ByteArray(4))
+        assertFalse("b" in lru)
+        assertTrue("a" in lru && "c" in lru)
+        assertEquals(8, lru.totalBytes)
+        // A single entry larger than the cap is still kept.
+        lru.put("big", ByteArray(20))
+        assertEquals(listOf(true), listOf("big" in lru))
+        assertEquals(1, lru.size)
+    }
+}

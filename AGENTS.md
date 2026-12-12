@@ -36,7 +36,7 @@ Update this section when a milestone lands. The task list per milestone is in [`
 - **M5 polish: done** (merged into `main`). Two-pane layout, settings, app icon, release signing, README.
 - **Redesign** (branch `redesign`): dark instrument theme with Departure Mono, Control / Interval / Log tabs, session log. See `docs/TASKS.md`.
 - **Presets** (branch `ft/presets`): save, apply and delete exposure/interval presets; built-ins shown only if the camera supports them; camera-style header LCD with frames left (GetStorageInfo). See `docs/TASKS.md`.
-- **Develop** (branch `ft/develop`): see `docs/DEVELOP_PLAN.md`. M1 (`ptp-core` card objects), M2 (transfer tests, card probe in Camera details) and M5a (`develop-core` LUT engine) done.
+- **Develop** (branch `ft/develop`): see `docs/DEVELOP_PLAN.md`. M1 (`ptp-core` card objects), M2 (transfer tests, card probe in Camera details) and M5a (`develop-core` LUT engine) and M3 (`PhotoLibrary`, in memory; rendered demo card) done.
 - Outstanding: the hardware checklist (plan §10.3) on a real D70.
 
 ## Sources of truth
@@ -51,7 +51,7 @@ If the plan and `docs/PROTOCOL.md` disagree, `docs/PROTOCOL.md` wins: it is the 
 
 ## Hard rules
 
-1. **`ptp-core` and `develop-core` have no Android imports.** It is pure Kotlin/JVM (`kotlinx-coroutines-core` only), so it can be tested on the JVM and moved to KMP later. Anything touching `android.*` goes in `ptp-android` or `app`.
+1. **`ptp-core` and `develop-core` have no Android imports.** They are pure Kotlin/JVM (`ptp-core`: `kotlinx-coroutines-core` only; `develop-core`: the standard library only), so they can be tested on the JVM and moved to KMP later. Anything touching `android.*` goes in `ptp-android` or `app`.
 2. **Use `android.hardware.usb` directly.** Don't use `android.mtp.MtpDevice`; it can't send SetDevicePropValue, InitiateCapture or vendor ops.
 3. **One session, one owner.** Every PTP transaction goes through `Session`, behind its `Mutex`, on its single-thread IO dispatcher. Only the event pump thread calls `requestWait`.
 4. **Typed errors only.** Use sealed exceptions or results, never bare strings. The intervalometer classifies them as fatal or not (plan §7.4); the UI maps them to messages (plan §9.3).

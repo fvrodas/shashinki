@@ -74,6 +74,7 @@ kotlin {
 
 dependencies {
     implementation(project(":ptp-android"))
+    implementation(project(":develop-core"))
 
     implementation(libs.androidx.core)
     implementation(libs.androidx.activity.compose)

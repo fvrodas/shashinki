@@ -11,6 +11,8 @@ import dev.shashinki.app.data.ApplicationScope
 import dev.shashinki.app.data.CameraLink
 import dev.shashinki.app.data.DataStorePresets
 import dev.shashinki.app.data.DataStoreSettings
+import dev.shashinki.app.data.DemoCamera
+import dev.shashinki.app.data.develop.RenderedDemoCamera
 import dev.shashinki.app.data.PresetStore
 import dev.shashinki.app.data.SettingsStore
 import dev.shashinki.app.data.ShotFeedback
@@ -50,6 +52,14 @@ object AppModule {
 abstract class BindingsModule {
     @Binds
     abstract fun cameraLink(impl: UsbCameraLink): CameraLink
+}
+
+/** Kept apart from [BindingsModule] so tests that replace the USB link still get the demo camera. */
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class DemoModule {
+    @Binds
+    abstract fun demoCamera(impl: RenderedDemoCamera): DemoCamera
 }
 
 @Module

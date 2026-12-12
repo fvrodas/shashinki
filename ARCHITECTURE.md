@@ -153,6 +153,10 @@ capture confirmed through split interrupt packets. `AndroidUsbIo`, permission an
 | `data/Preset.kt`, `data/PresetResolver.kt`, `data/PresetStore.kt` | Preset model and built-ins; matching presets to the camera's offered values (D34); `PresetStore` (DataStore + JSON, D35) |
 | `ui/shoot/Lcd.kt` | Camera-style header LCD and its `LcdReadout` formatting (D37) |
 | `ui/shoot/PresetsSheet.kt`, `ui/shoot/PresetsViewModel.kt` | Presets sheet (save form, saved and built-in lists, in-place delete confirm) |
+| `data/DemoCamera.kt` | Seam for the demo camera (`FakeCamera` factory); the app binds `RenderedDemoCamera` in `DemoModule` |
+| `data/develop/CardPhoto.kt` | A Develop grid tile; NEF+JPEG pairing; lone NEFs not developable (D40) |
+| `data/develop/PhotoLibrary.kt`, `data/develop/ByteLru.kt` | Card listing, thumbnails and originals in memory only (D44), paused during interval runs (D41), trimmed on `onTrimMemory`, dropped on disconnect |
+| `data/develop/RenderedDemoCamera.kt` | Demo card of rendered photos (Canvas → JPEG in memory) with D70-like EXIF and thumbnails |
 | `res/mipmap-anydpi/ic_launcher*.xml`, `res/drawable/ic_launcher_*.xml` | Adaptive icon (lens aperture on amber) with a themed monochrome layer |
 
 Tests (81): repository, controller, journal and ViewModel tests on the JVM with `FakeCameraLink` (real `NikonCamera` + `FakeCamera`,
@@ -292,6 +296,12 @@ ConnectViewModel / ShootViewModel / IntervalViewModel ◄── collect ── r
 - The camera is **closed before** the next state is published, so `NoCamera` means the interface is released.
 - `DevicePropChanged` events (e.g. the mode dial turned) trigger a debounced exposure re-read.
 - **Demo mode** opens `FakeCamera` through the real `NikonCamera`, so the whole stack above the transport runs unchanged.
+  Its card holds rendered photos (`RenderedDemoCamera`), and each demo shot renders a new one.
+- **Card (Develop):** `CameraRepository.listObjects` / `objectInfo` / `thumbnail` / `download` go through `guard {}`, and
+  `objectsAdded` forwards ObjectAdded handles. `PhotoLibrary` (`@Singleton`) lists on connect, adds files from
+  ObjectAdded without re-listing, keeps thumbnails (~4 MB) and the last 3 originals in memory only, and clears on
+  disconnect (D44). While an interval runs it makes no card reads; cached data still serves, and added files are read
+  when the run ends (D41). A download in progress stops after its chunk when a run starts.
 - `IntervalService` owns the run's lifetime: it calls `IntervalController.run(plan)` in its own scope, holds a partial
   wake lock bounded to plan total + 5 min, shows an ongoing notification (system chronometer countdown, camera battery,
   **Stop** action) and posts a summary. The UI only observes `IntervalProgress`, so it can be destroyed and reattach later.
@@ -437,6 +447,8 @@ It implements `Transport` + `EventSource` and emulates a D70 at the container le
 | D43 | New pure-Kotlin `develop-core` module for `.cube` parsing, LUT application, film looks and JPEG metadata splicing | JVM-testable, no Android, and it keeps image processing out of `ptp-core` (which is about PTP) | Putting it in `app` (Robolectric-only tests); in `ptp-core` (wrong responsibility) |
 | D45 | Export metadata: the original EXIF APP1 segment is spliced verbatim into the new JPEG, with IFD1 (the old thumbnail) unlinked; the LUT and strength go in an XMP segment | Keeps every camera tag, including the MakerNote, with no temp file and no EXIF rewriter | `ExifInterface.saveAttributes` (needs a file or descriptor and writes a temp file; a tag whitelist drops the MakerNote) |
 | D46 | Four built-in film looks generated in code under generic names (Portrait 400, Slide 50, Cine 500T, Mono 400) | Rule 8 (no third-party LUT files). Generic names avoid implying a film maker's endorsement or a measured emulation | Shipping downloaded film LUTs; naming them after film stocks |
+| D41 | Card reads pause during an interval run; photos already in memory stay editable | Keeps shots on schedule (the 500 ms late threshold); the session has no priorities | Allowing reads between shots (a GetObjectInfo burst or a chunk could still delay a shot) |
+| D44 | Photo data lives only in memory: thumbnail LRU (~4 MB), the last 3 originals, previews; all cleared on disconnect and trimmed under memory pressure. Only imported LUTs and the gallery export touch storage | Photos are read live from the camera; nothing goes stale or is left behind on the phone. Peak about 55 MB during an export | A disk cache in `cacheDir` (avoids re-downloads, but leaves copies and needs a "clear" setting) |
 
 Add new decisions at the end. Don't rewrite old ones; mark them "superseded by D*n*".
 

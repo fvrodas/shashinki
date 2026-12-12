@@ -2,36 +2,45 @@ package dev.shashinki.app.data
 
 import dev.shashinki.ptp.PropForm
 import dev.shashinki.ptp.Ptp
-import dev.shashinki.ptp.PtpResponseException
 import dev.shashinki.ptp.PtpProtocolException
+import dev.shashinki.ptp.PtpResponseException
 import dev.shashinki.ptp.PtpTransportException
+import dev.shashinki.ptp.android.UsbMode
 import dev.shashinki.ptp.nikon.CaptureResult
 import dev.shashinki.ptp.nikon.CardException
+import dev.shashinki.ptp.nikon.CardObject
+import dev.shashinki.ptp.nikon.DownloadChunk
 import dev.shashinki.ptp.nikon.DownloadMethod
-import dev.shashinki.ptp.nikon.ObjectKind
 import dev.shashinki.ptp.nikon.ExposureFormat
 import dev.shashinki.ptp.nikon.Kind
 import dev.shashinki.ptp.nikon.Nikon
 import dev.shashinki.ptp.nikon.NikonCamera
+import dev.shashinki.ptp.nikon.ObjectKind
 import dev.shashinki.ptp.nikon.fake.FakeCamera
-import dev.shashinki.ptp.android.UsbMode
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.time.TimeSource
+import kotlin.time.measureTimedValue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import javax.inject.Inject
-import kotlin.time.TimeSource
-import kotlin.time.measureTimedValue
-import javax.inject.Singleton
+import kotlinx.coroutines.withContext
 
 /**
  * The single owner of the [NikonCamera]. It follows attached devices, connects automatically when
@@ -43,9 +52,15 @@ class CameraRepository @Inject constructor(
     private val link: CameraLink,
     private val config: NikonCamera.Config,
     @ApplicationScope private val scope: CoroutineScope,
+    private val demoCamera: DemoCamera = DemoCamera { FakeCamera() },
 ) {
     private val _state = MutableStateFlow<CameraState>(CameraState.NoCamera)
     val state: StateFlow<CameraState> = _state.asStateFlow()
+
+    private val _objectsAdded = MutableSharedFlow<Long>(extraBufferCapacity = 16)
+
+    /** Handles of files the camera reports as added to the card (ObjectAdded), e.g. after a shot. */
+    val objectsAdded: SharedFlow<Long> = _objectsAdded.asSharedFlow()
 
     private val lock = Mutex()
     private var camera: NikonCamera? = null
@@ -90,7 +105,7 @@ class CameraRepository @Inject constructor(
     suspend fun connectDemo() = lock.withLock {
         if (camera != null) return@withLock
         _state.value = CameraState.Connecting(DEMO_NAME)
-        val fake = FakeCamera()
+        val fake = withContext(Dispatchers.Default) { demoCamera.create() }
         openAndRead(null) { NikonCamera.open(fake, fake.pid, config) }
     }
 
@@ -134,6 +149,28 @@ class CameraRepository @Inject constructor(
             if (camera === cam) refreshFrames(cam)
         }
     }
+
+    // ---- Card (read-only; Develop tab) ----------------------------------------------------
+
+    /** Lists the card's files, newest first. Throws [CardException]s for the caller to show. */
+    suspend fun listObjects(): List<CardObject> = guard { connected().listObjects() }
+
+    /** One file's ObjectInfo. */
+    suspend fun objectInfo(handle: Long): CardObject = guard { CardObject(handle, connected().objectInfo(handle)) }
+
+    /** A file's thumbnail, or `null` if the camera sends none. */
+    suspend fun thumbnail(handle: Long): ByteArray? = guard { connected().thumbnail(handle) }
+
+    /**
+     * Downloads a file in chunks (see [NikonCamera.download]). A lost link closes the camera, as
+     * for any other operation.
+     */
+    fun download(handle: Long, size: Long): Flow<DownloadChunk> = flow {
+        val cam = connected()
+        guard { cam.download(handle, size).collect { emit(it) } }
+    }
+
+    private fun connected(): NikonCamera = camera ?: throw PtpTransportException("camera disconnected")
 
     /**
      * A plain-text report of the camera's identity and shutter properties, with every raw value the
@@ -350,9 +387,17 @@ class CameraRepository @Inject constructor(
         _state.value = next
     }
 
-    /** Re-reads the exposure when the camera reports a changed property (e.g. the mode dial was turned). */
+    /**
+     * Re-reads the exposure when the camera reports a changed property (e.g. the mode dial was
+     * turned), and forwards ObjectAdded handles to [objectsAdded].
+     */
     @OptIn(FlowPreview::class)
     private fun watchPropertyChanges(cam: NikonCamera): Job = scope.launch {
+        launch {
+            cam.events
+                .filter { it.code == Ptp.EC_OBJECT_ADDED }
+                .collect { ev -> ev.params.firstOrNull()?.let { _objectsAdded.emit(it) } }
+        }
         cam.events
             .filter { it.code == Ptp.EC_DEVICE_PROP_CHANGED }
             .debounce(PROP_CHANGE_DEBOUNCE_MS)

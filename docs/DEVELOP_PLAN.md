@@ -183,10 +183,10 @@ the fallback that will be used. **If the D70 lacks GetPartialObject**, M3 keeps 
 **Goal:** an app-level repository that the Develop UI observes. It needs no UI to test.
 
 Tasks:
-- [ ] M3.1 `data/develop/CardPhoto` (the UI model: id key, handle, filename, capture date, W×H, kind, `jpegSibling`
+- [x] M3.1 `data/develop/CardPhoto` (the UI model: id key, handle, filename, capture date, W×H, kind, `jpegSibling`
       for NEF+JPEG pairs, `developable: Boolean`, the reason when it isn't) and the pairing logic (same stem,
       same folder).
-- [ ] M3.2 `PhotoLibrary` (`@Singleton`):
+- [x] M3.2 `PhotoLibrary` (`@Singleton`):
   - `photos: StateFlow<LibraryState>` (`Idle | Loading | Ready(list) | NoCard | Unsupported | Paused | Error(UiText)`);
   - `refresh()` reads through `CameraRepository.guard { camera.listObjects() }`. It runs on connect, on each
     `ObjectAdded` event (debounced 500 ms, which reuses the `DevicePropChanged` re-read pattern) and when the user
@@ -200,10 +200,10 @@ Tasks:
     `Paused`, and the in-memory caches still serve;
   - **memory pressure**: `onTrimMemory(RUNNING_LOW / UI_HIDDEN)` clears the originals except the one being edited,
     and `TRIM_MEMORY_COMPLETE` clears everything.
-- [ ] M3.3 `CameraRepository`: expose `listObjects` / `thumbnail` / `download` wrappers through `guard {}`, so a
+- [x] M3.3 `CameraRepository`: expose `listObjects` / `thumbnail` / `download` wrappers through `guard {}`, so a
       transport failure closes the camera and sets `Failed`, as it does for other operations. Clear all of
       `PhotoLibrary`'s memory on disconnect.
-- [ ] M3.4 Demo content: `DemoCardContent` (app) renders test photos with Android `Bitmap`/`Canvas` and encodes them
+- [x] M3.4 Demo content: `DemoCardContent` (app) renders test photos with Android `Bitmap`/`Canvas` and encodes them
       as JPEG. Use gradients, colour patches and a skin-tone strip, so LUT differences show. Add EXIF Make/Model/
       exposure taken from the demo exposure at capture time, plus a 160×120 thumbnail. Inject it through
       `FakeCamera(card = …)` in `connectDemo()`. The demo card starts with ~6 photos plus one NEF-only and one

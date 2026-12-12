@@ -28,6 +28,9 @@ class FakeCameraLink : CameraLink {
     var failOpen: Exception? = null
     var opens = 0
 
+    /** Camera timings used when opening (tests may shrink the download chunk). */
+    var config: NikonCamera.Config = testCameraConfig
+
     fun plug(key: String = "d70", mode: UsbMode = UsbMode.PTP, permission: Boolean = true): FakeCamera {
         val fake = FakeCamera()
         cameras[key] = fake
@@ -55,6 +58,6 @@ class FakeCameraLink : CameraLink {
         failOpen?.let { throw it }
         val fake = cameras[camera.key] ?: throw ConnectException.OpenFailed()
         fake.reconnect()
-        return NikonCamera.open(fake, fake.pid, testCameraConfig)
+        return NikonCamera.open(fake, fake.pid, config)
     }
 }
