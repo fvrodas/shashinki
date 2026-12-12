@@ -335,16 +335,16 @@ a temp `Uri`, delete removes both the file and the index entry, built-ins can't 
 **Goal:** after a photo is chosen, show a grid of that photo rendered with each LUT, plus an Import tile.
 
 Tasks:
-- [ ] M6.1 `data/develop/Developer.previewBase(bytes)`: decode the in-memory original
+- [x] M6.1 `data/develop/Developer.previewBase(bytes)`: decode the in-memory original
       (`BitmapFactory.decodeByteArray`) with `inSampleSize` to about 1280 px on the long edge (the editor's base) and
       to about 256 px (the picker's base). Read Orientation through `JpegMetadata` for display rotation.
-- [ ] M6.2 `Developer.thumbnail(lut, base256)`: apply the LUT at strength 1 on `Dispatchers.Default` and cache it per
+- [x] M6.2 `Developer.thumbnail(lut, base256)`: apply the LUT at strength 1 on `Dispatchers.Default` and cache it per
       (photo, lut). Render lazily as cells appear, with at most 2 jobs at once, cancelled when they scroll away.
-- [ ] M6.3 `ui/develop/LutPickerPane`: the photo header (filename, capture date) and a `LazyVerticalGrid`. The cells
+- [x] M6.3 `ui/develop/LutPickerPane`: the photo header (filename, capture date) and a `LazyVerticalGrid`. The cells
       are *Original* (no LUT), then the built-ins, then the imported LUTs; each shows the preview thumbnail and the
       name. The last cell, **Import .cube**, opens M5b's picker; new LUTs appear and render in place. Long-press
       opens Delete for imported LUTs.
-- [ ] M6.4 Selecting a LUT moves to `Editor`.
+- [x] M6.4 Selecting a LUT moves to `Editor`.
 
 Tests: Robolectric pane test (cells, the Import tile, the long-press delete confirm); a `Developer` test with a
 synthetic bitmap and an R/B-swap LUT (the thumbnail pixels are swapped); ViewModel transitions.

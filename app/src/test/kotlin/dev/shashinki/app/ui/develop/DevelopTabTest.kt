@@ -10,6 +10,11 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import dev.shashinki.app.data.develop.CardPhoto
 import dev.shashinki.app.data.develop.LibraryState
+import dev.shashinki.app.data.develop.LutEntry
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasTestTag
 import dev.shashinki.app.ui.theme.ShashinkiTheme
 import dev.shashinki.ptp.nikon.CardException
 import dev.shashinki.ptp.nikon.ObjectKind
@@ -32,19 +37,22 @@ class DevelopTabTest {
     private var cancelled = 0
     private var refreshed = 0
     private var backs = 0
+    private val chosen = mutableListOf<LutEntry>()
+    private val deleted = mutableListOf<LutEntry>()
+    private var imports = 0
+    private val actions = DevelopActions(
+        onSelect = { selected += it },
+        onCancelDownload = { cancelled++ },
+        onBack = { backs++ },
+        onRefresh = { refreshed++ },
+        onChooseLut = { chosen += it },
+        onImport = { imports++ },
+        onDeleteLut = { deleted += it },
+    )
 
     private fun show(state: DevelopUiState, wide: Boolean = false) = rule.setContent {
         ShashinkiTheme {
-            DevelopTab(
-                state = state,
-                wide = wide,
-                onSelect = { selected += it },
-                onCancelDownload = { cancelled++ },
-                onBack = { backs++ },
-                onRefresh = { refreshed++ },
-                thumbnail = { null },
-                contentPadding = PaddingValues(),
-            )
+            DevelopTab(state = state, wide = wide, actions = actions, contentPadding = PaddingValues())
         }
     }
 
@@ -71,7 +79,7 @@ class DevelopTabTest {
             LibraryState.Loading to "Reading the card…",
         )
         var current by androidx.compose.runtime.mutableStateOf<LibraryState>(states.first().first)
-        rule.setContent { ShashinkiTheme { DevelopTab(DevelopUiState(current), false, {}, {}, {}, {}, { null }, PaddingValues()) } }
+        rule.setContent { ShashinkiTheme { DevelopTab(DevelopUiState(current), false, DevelopActions(), PaddingValues()) } }
         for ((state, text) in states) {
             current = state
             rule.onNodeWithText(text).assertIsDisplayed()
@@ -96,7 +104,7 @@ class DevelopTabTest {
     fun `a selected photo replaces the grid on phones and sits beside it on wide windows`() {
         val open = DevelopUiState(LibraryState.Ready(listOf(jpeg)), step = DevelopStep.PICKER, photo = jpeg)
         var wide by androidx.compose.runtime.mutableStateOf(false)
-        rule.setContent { ShashinkiTheme { DevelopTab(open, wide, {}, {}, { backs++ }, {}, { null }, PaddingValues()) } }
+        rule.setContent { ShashinkiTheme { DevelopTab(open, wide, actions, PaddingValues()) } }
         rule.onNodeWithTag("develop-photo").assertIsDisplayed()
         rule.onNodeWithTag("develop-library").assertDoesNotExist()
         rule.onNodeWithTag("develop-back").performClick()
@@ -104,5 +112,34 @@ class DevelopTabTest {
         wide = true
         rule.onNodeWithTag("develop-photo").assertIsDisplayed()
         rule.onNodeWithTag("develop-library").assertIsDisplayed()
+    }
+
+    private val looks = listOf(
+        LutEntry("film:portrait_400", "Portrait 400", builtIn = true, size = 33),
+        LutEntry("film:mono_400", "Mono 400", builtIn = true, size = 33),
+        LutEntry("mine", "Mine", builtIn = false, size = 17),
+    )
+
+    @Test
+    fun `the picker offers the original, each look and an import tile`() {
+        show(DevelopUiState(LibraryState.Ready(listOf(jpeg)), step = DevelopStep.PICKER, photo = jpeg, luts = looks))
+        rule.onNodeWithTag("lut-original").assertIsDisplayed()
+        rule.onNodeWithTag("lut-Mono 400").performClick()
+        assertEquals(listOf(looks[1]), chosen)
+        rule.onNodeWithTag("develop-photo").performScrollToNode(hasTestTag("lut-import"))
+        rule.onNodeWithTag("lut-import").performClick()
+        assertEquals(1, imports)
+    }
+
+    @Test
+    fun `long-pressing an imported LUT asks before deleting it`() {
+        show(DevelopUiState(LibraryState.Ready(listOf(jpeg)), step = DevelopStep.PICKER, photo = jpeg, luts = looks))
+        // Built-ins have no delete.
+        rule.onNodeWithTag("lut-Portrait 400").performTouchInput { longClick() }
+        rule.onNodeWithTag("confirm-lut-delete").assertDoesNotExist()
+        rule.onNodeWithTag("develop-photo").performScrollToNode(hasTestTag("lut-Mine"))
+        rule.onNodeWithTag("lut-Mine").performTouchInput { longClick() }
+        rule.onNodeWithTag("confirm-lut-delete").performClick()
+        assertEquals(listOf(looks[2]), deleted)
     }
 }

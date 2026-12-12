@@ -159,7 +159,9 @@ capture confirmed through split interrupt packets. `AndroidUsbIo`, permission an
 | `data/develop/RenderedDemoCamera.kt` | Demo card of rendered photos (Canvas → JPEG in memory) with D70-like EXIF and thumbnails |
 | `data/develop/Developer.kt` | `ImageDecoder` seam and `AndroidImageDecoder` (subsampled, upright previews; thumbnails) |
 | `data/develop/LutStore.kt` | `LutStore` / `DataStoreLuts`: film looks first, then imported `.cube` files (validated, de-duplicated by SHA-256) in `filesDir/luts` with a JSON index in DataStore; parsed tables cached (~32 MB); `importSources(uris)` |
-| `ui/develop/DevelopTab.kt`, `ui/develop/DevelopViewModel.kt` | Develop tab: card grid (badges, states, paused note, pull to refresh), download overlay, photo pane; steps Library → Picker → Editor with Back |
+| `data/develop/PixelImage.kt` | `PixelImage` (ARGB pixels + size, box downscale) and `LutRendering` (LUT in parallel row bands on `Dispatchers.Default`) |
+| `ui/develop/DevelopTab.kt`, `ui/develop/DevelopViewModel.kt` | Develop tab (`DevelopActions` callbacks): card grid (badges, states, paused note, pull to refresh), download overlay, photo pane; steps Library → Picker → Editor with Back |
+| `ui/develop/LutPicker.kt` | LUT picker: Original, film looks and imports rendered on the open photo (256 px, at most 2 renders at once), Import tile (system file picker), long-press delete with a confirm sheet |
 | `res/mipmap-anydpi/ic_launcher*.xml`, `res/drawable/ic_launcher_*.xml` | Adaptive icon (lens aperture on amber) with a themed monochrome layer |
 
 Tests (81): repository, controller, journal and ViewModel tests on the JVM with `FakeCameraLink` (real `NikonCamera` + `FakeCamera`,
@@ -329,6 +331,8 @@ ConnectViewModel / ShootViewModel / IntervalViewModel ◄── collect ── r
   downloads it into memory with a progress overlay (Cancel), then opens the photo pane; a lone NEF explains why it
   can't be developed. Back steps editor → picker → grid (`BackHandler`). Wide windows show grid | photo side by side.
   `DevelopViewModel` is activity-scoped, so leaving the tab keeps the step; a disconnect returns to the grid.
+  The picker renders each LUT on a 256 px copy of the photo as cells appear; imports go through the system file
+  picker (`OpenMultipleDocuments`, any type, since `.cube` has no MIME type) and report a summary in the snackbar.
 - **Header LCD** (D37): a camera-style top display under the wordmark and model. It shows shutter, aperture and ISO in
   14-segment digits (DSEG14 Classic, OFL; `~` draws the unlit segments behind them) (pending ± values, blinking while written or exposing), and a status line with the mode,
   PTP, WR (writing) and `INT 003/010` flags, a four-bar battery (blinking below 20%) and frames left. Tapping it

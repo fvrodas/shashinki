@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import dev.shashinki.app.R
 import dev.shashinki.app.data.develop.CardPhoto
 import dev.shashinki.app.data.develop.LibraryState
+import dev.shashinki.app.data.develop.LutEntry
 import dev.shashinki.app.ui.components.ButtonStyle
 import dev.shashinki.app.ui.components.InstrumentButton
 import dev.shashinki.app.ui.components.LinkButton
@@ -63,24 +64,47 @@ import dev.shashinki.app.ui.theme.Shashinki
 import dev.shashinki.ptp.PtpDateTime
 import java.util.Locale
 
+/** What the Develop tab can ask for. Defaults do nothing, for previews and tests. */
+class DevelopActions(
+    val onSelect: (CardPhoto) -> Unit = {},
+    val onCancelDownload: () -> Unit = {},
+    val onBack: () -> Unit = {},
+    val onRefresh: () -> Unit = {},
+    val thumbnail: suspend (CardPhoto) -> ImageBitmap? = { null },
+    /** The open photo at picker size, unchanged. */
+    val originalPreview: () -> ImageBitmap? = { null },
+    /** The open photo through a LUT, at picker size. */
+    val lutPreview: suspend (LutEntry) -> ImageBitmap? = { null },
+    val onChooseLut: (LutEntry) -> Unit = {},
+    /** Opens the system file picker for `.cube` files. */
+    val onImport: () -> Unit = {},
+    val onDeleteLut: (LutEntry) -> Unit = {},
+)
+
 /**
  * The Develop tab: the card's photos as a grid; a selected photo opens in the photo pane (the
  * LUT picker, then the editor). Phones show one at a time; wide windows put them side by side.
- * Stateless: [state] plus callbacks; [photoPane] draws the selected photo's step.
+ * Stateless: [state] plus [actions].
  */
 @Composable
 fun DevelopTab(
     state: DevelopUiState,
     wide: Boolean,
-    onSelect: (CardPhoto) -> Unit,
-    onCancelDownload: () -> Unit,
-    onBack: () -> Unit,
-    onRefresh: () -> Unit,
-    thumbnail: suspend (CardPhoto) -> ImageBitmap?,
+    actions: DevelopActions,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
-    photoPane: @Composable (Modifier) -> Unit = { PhotoPlaceholder(state, onBack, contentPadding, it) },
 ) {
+    val onBack = actions.onBack
+    val onSelect = actions.onSelect
+    val onRefresh = actions.onRefresh
+    val thumbnail = actions.thumbnail
+    val onCancelDownload = actions.onCancelDownload
+    val photoPane: @Composable (Modifier) -> Unit = { m ->
+        when (state.step) {
+            DevelopStep.EDITOR -> EditorPlaceholder(state, onBack, contentPadding, m)
+            else -> LutPickerPane(state, wide, actions, contentPadding, m)
+        }
+    }
     BackHandler(enabled = state.step != DevelopStep.LIBRARY) { onBack() }
     Box(modifier.fillMaxSize().testTag("develop")) {
         when {
@@ -287,11 +311,12 @@ internal fun ProgressLine(fraction: Float, modifier: Modifier = Modifier) {
     }
 }
 
-/** Until the LUT picker lands (plan M6): the downloaded photo with its details. */
+/** Until the editor lands (plan M7): the photo and the chosen LUT's name. */
 @Composable
-private fun PhotoPlaceholder(state: DevelopUiState, onBack: () -> Unit, contentPadding: PaddingValues, modifier: Modifier) {
-    Column(modifier.verticalScroll(rememberScrollState()).padding(contentPadding).testTag("develop-photo")) {
+private fun EditorPlaceholder(state: DevelopUiState, onBack: () -> Unit, contentPadding: PaddingValues, modifier: Modifier) {
+    Column(modifier.verticalScroll(rememberScrollState()).padding(contentPadding).testTag("develop-editor")) {
         PhotoHeader(state, onBack)
+        state.lut?.let { Meta(it.name, Modifier.padding(bottom = 8.dp), color = Shashinki.colors.fg) }
         state.preview?.let {
             Image(it, contentDescription = state.photo?.filename, modifier = Modifier.fillMaxWidth(), contentScale = ContentScale.Fit)
         }

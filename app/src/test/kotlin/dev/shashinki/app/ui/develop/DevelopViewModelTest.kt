@@ -6,6 +6,15 @@ import androidx.lifecycle.viewModelScope
 import dev.shashinki.app.data.CameraRepository
 import dev.shashinki.app.data.FakeCameraLink
 import dev.shashinki.app.data.develop.ImageDecoder
+import dev.shashinki.app.data.develop.ImportProblem
+import dev.shashinki.app.data.develop.ImportSkip
+import dev.shashinki.app.data.develop.ImportSource
+import dev.shashinki.app.data.develop.ImportSummary
+import dev.shashinki.app.data.develop.LutEntry
+import dev.shashinki.app.data.develop.LutStore
+import dev.shashinki.app.data.develop.PixelImage
+import dev.shashinki.develop.FilmLook
+import dev.shashinki.develop.Lut
 import dev.shashinki.app.data.develop.LibraryState
 import dev.shashinki.app.data.develop.PhotoLibrary
 import dev.shashinki.app.data.testCameraConfig
@@ -35,14 +44,35 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Decoding needs Android; these tests only follow the steps. */
-private object NoDecoder : ImageDecoder {
-    var previews = 0
+/** Android can't decode on the JVM: "decoding" gives a grey 300×200 image, and images are counted, not drawn. */
+private class FakeDecoder : ImageDecoder {
+    val rendered = java.util.Collections.synchronizedList(mutableListOf<PixelImage>())
     override suspend fun thumbnail(bytes: ByteArray): ImageBitmap? = null
-    override suspend fun preview(bytes: ByteArray, maxEdge: Int, orientation: Int): ImageBitmap? {
-        previews++
+    override suspend fun preview(bytes: ByteArray, maxEdge: Int, orientation: Int): ImageBitmap? = null
+    override suspend fun pixels(bytes: ByteArray, maxEdge: Int, orientation: Int): PixelImage =
+        PixelImage(300, 200, IntArray(300 * 200) { 0xFF808080.toInt() })
+    override fun image(pixels: PixelImage): ImageBitmap? {
+        rendered += pixels
         return null
     }
+}
+
+/** An in-memory LUT library with the film looks and one import. */
+internal class FakeLutStore : LutStore {
+    private val imported = LutEntry("mine", "Mine", builtIn = false, size = 2)
+    private val invert = Lut.Lut3D.generate(2) { r, g, b, out -> out[0] = 1 - r; out[1] = 1 - g; out[2] = 1 - b }
+    override val luts = MutableStateFlow(FilmLook.entries.map { LutEntry(it.id, it.title, true, 33) } + imported)
+    val imports = mutableListOf<List<ImportSource>>()
+    override suspend fun import(sources: List<ImportSource>): ImportSummary {
+        imports += sources
+        return ImportSummary(emptyList(), sources.map { ImportSkip(it.name, ImportProblem.NotCube) })
+    }
+    override suspend fun delete(id: String): Boolean {
+        if (id != imported.id) return false
+        luts.value = luts.value.filterNot { it.id == id }
+        return true
+    }
+    override suspend fun load(id: String): Lut? = FilmLook.byId(id)?.lut ?: invert.takeIf { id == imported.id && luts.value.any { it.id == id } }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class, DelicateCoroutinesApi::class)
@@ -54,6 +84,8 @@ class DevelopViewModelTest {
     private lateinit var repo: CameraRepository
     private lateinit var library: PhotoLibrary
     private lateinit var vm: DevelopViewModel
+    private val decoder = FakeDecoder()
+    private val luts = FakeLutStore()
 
     @Before
     fun setUp() {
@@ -64,7 +96,7 @@ class DevelopViewModelTest {
         }
         repo = CameraRepository(link, testCameraConfig, scope)
         library = PhotoLibrary(repo, running, scope)
-        vm = DevelopViewModel(library, NoDecoder, SavedStateHandle())
+        vm = DevelopViewModel(library, decoder, luts, SavedStateHandle())
     }
 
     @After
@@ -164,7 +196,7 @@ class DevelopViewModelTest {
         vm.select(jpeg)
         await { it.step == DevelopStep.PICKER }
         val saved = SavedStateHandle(mapOf("develop.photo" to jpeg.key))
-        val restored = DevelopViewModel(library, NoDecoder, saved)
+        val restored = DevelopViewModel(library, decoder, luts, saved)
         try {
             val s = withTimeout(5_000) { restored.state.first { it.step == DevelopStep.PICKER } }
             assertEquals(jpeg, s.photo)
@@ -172,5 +204,56 @@ class DevelopViewModelTest {
         } finally {
             restored.viewModelScope.cancel()
         }
+    }
+
+    private suspend fun openPhoto() {
+        vm.select(photos().first { it.developable })
+        await { it.step == DevelopStep.PICKER }
+    }
+
+    @Test
+    fun `the picker lists the film looks and imports and renders previews at picker size`() = runBlocking<Unit> {
+        openPhoto()
+        assertEquals(FilmLook.entries.map { it.title } + "Mine", vm.state.value.luts.map { it.name })
+        val base = assertNotNull(vm.base)
+        assertEquals(300 to 200, base.width to base.height)
+        decoder.rendered.clear()
+        vm.lutPreview(vm.state.value.luts.first())
+        val rendered = decoder.rendered.single()
+        assertEquals(256 to 170, rendered.width to rendered.height)
+        // Portrait 400 lifts mid-grey slightly and warms it: not the input any more.
+        assertTrue(rendered.pixels[0] != 0xFF808080.toInt())
+    }
+
+    @Test
+    fun `choosing a LUT opens the editor, and back returns to the picker`() = runBlocking<Unit> {
+        openPhoto()
+        val mono = vm.state.value.luts.first { it.name == "Mono 400" }
+        vm.chooseLut(mono)
+        val s = await { it.step == DevelopStep.EDITOR }
+        assertEquals(mono, s.lut)
+        assertTrue(vm.back())
+        assertEquals(DevelopStep.PICKER, await { it.step == DevelopStep.PICKER }.step)
+    }
+
+    @Test
+    fun `deleting the chosen LUT returns to the picker`() = runBlocking<Unit> {
+        openPhoto()
+        val mine = vm.state.value.luts.first { !it.builtIn }
+        vm.chooseLut(mine)
+        await { it.step == DevelopStep.EDITOR }
+        val message = async(start = CoroutineStart.UNDISPATCHED) { withTimeout(5_000) { vm.messages.first() } }
+        vm.deleteLut(mine)
+        assertEquals(DevelopMessage.Deleted("Mine"), message.await())
+        val s = await { it.step == DevelopStep.PICKER && it.luts.none { l -> l.id == "mine" } }
+        assertNull(s.lut)
+    }
+
+    @Test
+    fun `imports report their summary`() = runBlocking<Unit> {
+        val message = async(start = CoroutineStart.UNDISPATCHED) { withTimeout(5_000) { vm.messages.first() } }
+        vm.import(listOf(ImportSource("a.txt") { null }))
+        val summary = assertIs<DevelopMessage.Imported>(message.await()).summary
+        assertEquals(ImportProblem.NotCube, summary.skipped.single().problem)
     }
 }

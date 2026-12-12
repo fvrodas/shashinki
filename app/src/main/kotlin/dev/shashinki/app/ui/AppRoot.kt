@@ -31,7 +31,13 @@ import dev.shashinki.app.R
 import dev.shashinki.app.data.CameraState
 import dev.shashinki.app.ui.connect.ConnectScreen
 import dev.shashinki.app.ui.connect.ConnectViewModel
+import android.content.res.Resources
+import dev.shashinki.app.data.develop.ImportProblem
+import dev.shashinki.app.data.develop.ImportSummary
+import dev.shashinki.app.data.develop.importSources
+import dev.shashinki.app.ui.develop.DevelopActions
 import dev.shashinki.app.ui.develop.DevelopMessage
+import dev.shashinki.develop.CubeException
 import dev.shashinki.app.ui.develop.DevelopTab
 import dev.shashinki.app.ui.develop.DevelopViewModel
 import dev.shashinki.app.ui.shoot.ShootMessage
@@ -106,6 +112,24 @@ private fun ShootRoute(
         developVm.messages.collect { snackbar.showSnackbar(developText(it)) }
     }
     val develop by developVm.state.collectAsStateWithLifecycle()
+    // .cube has no registered MIME type, so the picker shows everything; the store checks the files.
+    val importLuts = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        developVm.import(context.importSources(uris))
+    }
+    val developActions = remember(developVm) {
+        DevelopActions(
+            onSelect = developVm::select,
+            onCancelDownload = developVm::cancelDownload,
+            onBack = { developVm.back() },
+            onRefresh = developVm::refresh,
+            thumbnail = developVm::thumbnail,
+            originalPreview = developVm::originalPreview,
+            lutPreview = developVm::lutPreview,
+            onChooseLut = developVm::chooseLut,
+            onImport = { importLuts.launch(arrayOf("*/*")) },
+            onDeleteLut = developVm::deleteLut,
+        )
+    }
     val presetText = presetMessageText()
     LaunchedEffect(presetsVm) {
         presetsVm.messages.collect { snackbar.showSnackbar(presetText(it)) }
@@ -152,11 +176,7 @@ private fun ShootRoute(
             DevelopTab(
                 state = develop,
                 wide = wide,
-                onSelect = developVm::select,
-                onCancelDownload = developVm::cancelDownload,
-                onBack = { developVm.back() },
-                onRefresh = developVm::refresh,
-                thumbnail = developVm::thumbnail,
+                actions = developActions,
                 contentPadding = padding,
                 modifier = modifier,
             )
@@ -173,8 +193,38 @@ private fun developMessageText(): (DevelopMessage) -> String {
             is DevelopMessage.Failed -> describeError(m.error).resolve(resources)
             DevelopMessage.RawOnly -> resources.getString(R.string.develop_raw_only)
             DevelopMessage.Paused -> resources.getString(R.string.develop_paused_message)
+            is DevelopMessage.Deleted -> resources.getString(R.string.develop_lut_deleted, m.name)
+            is DevelopMessage.Imported -> importSummaryText(m.summary, resources)
         }
     }
+}
+
+/** "Imported 2 LUTs · 1 file skipped: broken.cube isn't a valid LUT (expected 8 entries, found 1)". */
+internal fun importSummaryText(summary: ImportSummary, resources: Resources): String {
+    val parts = mutableListOf<String>()
+    if (summary.imported.isNotEmpty() || summary.skipped.isEmpty()) {
+        parts += resources.getQuantityString(R.plurals.develop_imported, summary.imported.size, summary.imported.size)
+    }
+    summary.skipped.firstOrNull()?.let { first ->
+        val why = when (val p = first.problem) {
+            ImportProblem.NotCube -> resources.getString(R.string.develop_import_not_cube, first.name)
+            ImportProblem.Unreadable -> resources.getString(R.string.develop_import_unreadable, first.name)
+            ImportProblem.Duplicate -> resources.getString(R.string.develop_import_duplicate, first.name)
+            is ImportProblem.Invalid -> resources.getString(R.string.develop_import_invalid, first.name, cubeErrorText(p.error, resources))
+        }
+        parts += resources.getQuantityString(R.plurals.develop_import_skipped, summary.skipped.size, summary.skipped.size, why)
+    }
+    return parts.joinToString(" · ")
+}
+
+private fun cubeErrorText(e: CubeException, resources: Resources): String = when (e) {
+    is CubeException.MissingSize -> resources.getString(R.string.cube_missing_size)
+    is CubeException.SizeOutOfRange -> resources.getString(R.string.cube_size_out_of_range, e.size)
+    is CubeException.Both1DAnd3D -> resources.getString(R.string.cube_both)
+    is CubeException.WrongEntryCount -> resources.getString(R.string.cube_wrong_count, e.expected, e.got)
+    is CubeException.BadNumber -> resources.getString(R.string.cube_bad_number, e.line)
+    is CubeException.BadDomain -> resources.getString(R.string.cube_bad_domain)
+    is CubeException.TooLarge -> resources.getString(R.string.cube_too_large)
 }
 
 /** Resolves snackbar text for a message. */

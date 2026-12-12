@@ -252,4 +252,30 @@
     <string name="develop_photo_description">%1$s, %2$s</string>
     <string name="develop_photo_description_raw">%1$s, %2$s, RAW, can\'t be developed</string>
     <string name="develop_photo_description_pair">%1$s, %2$s, RAW and JPEG</string>
+    <string name="develop_luts">Looks</string>
+    <string name="develop_original">Original</string>
+    <string name="develop_import">Import .cube</string>
+    <string name="develop_lut_delete">Delete</string>
+    <string name="develop_lut_delete_title">Delete LUT?</string>
+    <string name="develop_lut_delete_body">%1$s will be removed from the phone. Photos you exported keep their look.</string>
+    <string name="develop_lut_deleted">Deleted %1$s</string>
+    <plurals name="develop_imported">
+        <item quantity="one">Imported %1$d LUT</item>
+        <item quantity="other">Imported %1$d LUTs</item>
+    </plurals>
+    <plurals name="develop_import_skipped">
+        <item quantity="one">%1$d file skipped: %2$s</item>
+        <item quantity="other">%1$d files skipped, first: %2$s</item>
+    </plurals>
+    <string name="develop_import_not_cube">%1$s isn\'t a .cube file</string>
+    <string name="develop_import_unreadable">%1$s couldn\'t be read</string>
+    <string name="develop_import_duplicate">%1$s is already in the library</string>
+    <string name="develop_import_invalid">%1$s isn\'t a valid LUT (%2$s)</string>
+    <string name="cube_missing_size">no LUT_3D_SIZE</string>
+    <string name="cube_size_out_of_range">size %1$d is out of range</string>
+    <string name="cube_both">1D + 3D tables aren\'t supported</string>
+    <string name="cube_wrong_count">entry count: %2$d of %1$d</string>
+    <string name="cube_bad_number">bad number on line %1$d</string>
+    <string name="cube_bad_domain">bad DOMAIN_MIN/MAX</string>
+    <string name="cube_too_large">file too large</string>
 </resources>

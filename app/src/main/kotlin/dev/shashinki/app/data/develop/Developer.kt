@@ -23,6 +23,12 @@ interface ImageDecoder {
      * upright from the EXIF [orientation] (1..8). `null` if it isn't an image.
      */
     suspend fun preview(bytes: ByteArray, maxEdge: Int, orientation: Int): ImageBitmap?
+
+    /** Like [preview], as plain pixels for LUT work. */
+    suspend fun pixels(bytes: ByteArray, maxEdge: Int, orientation: Int): PixelImage?
+
+    /** Wraps pixels for drawing. */
+    fun image(pixels: PixelImage): ImageBitmap?
 }
 
 /** [ImageDecoder] over [BitmapFactory]; decoding runs on [Dispatchers.Default]. */
@@ -33,6 +39,16 @@ class AndroidImageDecoder @Inject constructor() : ImageDecoder {
 
     override suspend fun preview(bytes: ByteArray, maxEdge: Int, orientation: Int): ImageBitmap? =
         withContext(Dispatchers.Default) { decodePreview(bytes, maxEdge, orientation)?.asImageBitmap() }
+
+    override suspend fun pixels(bytes: ByteArray, maxEdge: Int, orientation: Int): PixelImage? = withContext(Dispatchers.Default) {
+        val bitmap = decodePreview(bytes, maxEdge, orientation) ?: return@withContext null
+        val px = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(px, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        PixelImage(bitmap.width, bitmap.height, px).also { bitmap.recycle() }
+    }
+
+    override fun image(pixels: PixelImage): ImageBitmap? =
+        Bitmap.createBitmap(pixels.pixels, pixels.width, pixels.height, Bitmap.Config.ARGB_8888).asImageBitmap()
 
     companion object {
         /** Decodes [bytes] with the largest power-of-two subsampling that keeps the long edge ≥ [maxEdge]. */

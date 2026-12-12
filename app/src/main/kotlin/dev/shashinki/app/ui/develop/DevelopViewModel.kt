@@ -8,9 +8,15 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.shashinki.app.data.develop.CardPhoto
 import dev.shashinki.app.data.develop.DownloadState
 import dev.shashinki.app.data.develop.ImageDecoder
+import dev.shashinki.app.data.develop.ImportSource
+import dev.shashinki.app.data.develop.ImportSummary
 import dev.shashinki.app.data.develop.LibraryPausedException
 import dev.shashinki.app.data.develop.LibraryState
+import dev.shashinki.app.data.develop.LutEntry
+import dev.shashinki.app.data.develop.LutRendering
+import dev.shashinki.app.data.develop.LutStore
 import dev.shashinki.app.data.develop.PhotoLibrary
+import dev.shashinki.app.data.develop.PixelImage
 import dev.shashinki.develop.ExifData
 import dev.shashinki.develop.JpegMetadata
 import kotlinx.coroutines.CancellationException
@@ -31,6 +37,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import javax.inject.Inject
 
 /** Where the Develop tab is: the grid, the LUT picker for a photo, or the editor. */
@@ -51,6 +59,10 @@ data class DevelopUiState(
     val preview: ImageBitmap? = null,
     /** The original's EXIF, for the photo header. */
     val exif: ExifData? = null,
+    /** Film looks, then imported LUTs. */
+    val luts: List<LutEntry> = emptyList(),
+    /** The LUT chosen in the picker (editor). */
+    val lut: LutEntry? = null,
 )
 
 /** One-off messages for the snackbar. */
@@ -62,17 +74,25 @@ sealed interface DevelopMessage {
 
     /** A download was refused or stopped because an interval runs (D41). */
     data object Paused : DevelopMessage
+
+    /** What an import did. */
+    data class Imported(val summary: ImportSummary) : DevelopMessage
+
+    /** An imported LUT was deleted. */
+    data class Deleted(val name: String) : DevelopMessage
 }
 
 /**
- * Drives the Develop tab: picks a photo, downloads its original into memory, and steps through
- * picker and editor. Scoped to the activity, so leaving the tab keeps the step. The original is
- * dropped when going back to the grid or when the camera disconnects (D44).
+ * Drives the Develop tab: picks a photo, downloads its original into memory, renders LUT
+ * previews on it, and steps through picker and editor. Scoped to the activity, so leaving the
+ * tab keeps the step. The original and its previews are dropped when going back to the grid or
+ * when the camera disconnects (D44).
  */
 @HiltViewModel
 class DevelopViewModel @Inject constructor(
     private val library: PhotoLibrary,
     private val decoder: ImageDecoder,
+    private val lutStore: LutStore,
     private val saved: SavedStateHandle,
 ) : ViewModel() {
     private data class Local(
@@ -81,14 +101,15 @@ class DevelopViewModel @Inject constructor(
         val downloading: DownloadUi? = null,
         val preview: ImageBitmap? = null,
         val exif: ExifData? = null,
+        val lutId: String? = null,
     )
 
     private val local = MutableStateFlow(Local())
     private val _messages = MutableSharedFlow<DevelopMessage>(extraBufferCapacity = 4)
     val messages: SharedFlow<DevelopMessage> = _messages.asSharedFlow()
 
-    val state: StateFlow<DevelopUiState> = combine(library.state, library.paused, local) { lib, paused, l ->
-        DevelopUiState(lib, paused, l.step, l.photo, l.downloading, l.preview, l.exif)
+    val state: StateFlow<DevelopUiState> = combine(library.state, library.paused, local, lutStore.luts) { lib, paused, l, luts ->
+        DevelopUiState(lib, paused, l.step, l.photo, l.downloading, l.preview, l.exif, luts, luts.firstOrNull { it.id == l.lutId })
     }.stateIn(viewModelScope, SharingStarted.Eagerly, DevelopUiState())
 
     private var downloadJob: Job? = null
@@ -96,6 +117,15 @@ class DevelopViewModel @Inject constructor(
     /** The original JPEG of [DevelopUiState.photo], in memory while it is being developed. */
     var original: ByteArray? = null
         private set
+
+    /** The photo at editor size (≈1280 px), upright, as pixels. */
+    var base: PixelImage? = null
+        private set
+
+    /** The photo at picker size (≈256 px). */
+    private var pickerBase: PixelImage? = null
+    private val lutPreviews = HashMap<String, ImageBitmap>()
+    private val renderSlots = Semaphore(PREVIEW_JOBS)
 
     init {
         viewModelScope.launch {
@@ -151,6 +181,7 @@ class DevelopViewModel @Inject constructor(
     fun back(): Boolean = when (local.value.step) {
         DevelopStep.EDITOR -> {
             local.update { it.copy(step = DevelopStep.PICKER) }
+            saved.remove<String>(KEY_LUT)
             true
         }
         DevelopStep.PICKER -> {
@@ -168,26 +199,91 @@ class DevelopViewModel @Inject constructor(
     /** A grid thumbnail, from memory or the camera. */
     suspend fun thumbnail(photo: CardPhoto): ImageBitmap? = library.thumbnail(photo)?.let { decoder.thumbnail(it) }
 
+    /** The open photo at picker size, unchanged (the picker's "Original" tile). */
+    fun originalPreview(): ImageBitmap? = pickerBase?.let(decoder::image)
+
+    /**
+     * The open photo through [lut] at full strength, at picker size. Rendered on demand (at most
+     * [PREVIEW_JOBS] at once) and kept while the photo is open.
+     */
+    suspend fun lutPreview(lut: LutEntry): ImageBitmap? {
+        val photo = local.value.photo ?: return null
+        val key = photo.key + "|" + lut.id
+        synchronized(lutPreviews) { lutPreviews[key] }?.let { return it }
+        return renderSlots.withPermit {
+            synchronized(lutPreviews) { lutPreviews[key] }?.let { return@withPermit it }
+            val src = pickerBase ?: return@withPermit null
+            val table = lutStore.load(lut.id) ?: return@withPermit null
+            val image = decoder.image(LutRendering.render(src, table)) ?: return@withPermit null
+            if (local.value.photo?.key == photo.key) synchronized(lutPreviews) { lutPreviews[key] = image }
+            image
+        }
+    }
+
+    /** Chooses a LUT for the open photo and moves to the editor. */
+    fun chooseLut(lut: LutEntry) {
+        if (local.value.photo == null) return
+        saved[KEY_LUT] = lut.id
+        local.update { it.copy(step = DevelopStep.EDITOR, lutId = lut.id) }
+    }
+
+    /** Imports `.cube` files into the LUT library. */
+    fun import(sources: List<ImportSource>) {
+        if (sources.isEmpty()) return
+        viewModelScope.launch {
+            _messages.tryEmit(DevelopMessage.Imported(lutStore.import(sources)))
+        }
+    }
+
+    /** Deletes an imported LUT. */
+    fun deleteLut(lut: LutEntry) {
+        viewModelScope.launch {
+            if (lutStore.delete(lut.id)) {
+                synchronized(lutPreviews) { lutPreviews.keys.removeAll { it.endsWith("|" + lut.id) } }
+                if (local.value.lutId == lut.id) local.update { it.copy(lutId = null, step = DevelopStep.PICKER) }
+                _messages.tryEmit(DevelopMessage.Deleted(lut.name))
+            }
+        }
+    }
+
     private suspend fun open(photo: CardPhoto, bytes: ByteArray) {
         original = bytes
         library.editingKey = photo.key
         saved[KEY_PHOTO] = photo.key
         val exif = JpegMetadata.readExif(bytes)
-        val preview = decoder.preview(bytes, PREVIEW_EDGE, exif?.orientation ?: 1)
-        local.update { it.copy(step = DevelopStep.PICKER, photo = photo, preview = preview, exif = exif) }
+        val pixels = decoder.pixels(bytes, PREVIEW_EDGE, exif?.orientation ?: 1)
+        base = pixels
+        pickerBase = pixels?.scaledTo(PICKER_EDGE)
+        val preview = pixels?.let(decoder::image)
+        // A LUT chosen before process death reopens the editor.
+        val lutId = saved.get<String>(KEY_LUT)?.takeIf { id -> lutStore.luts.value.any { it.id == id } }
+        local.update {
+            it.copy(step = if (lutId != null) DevelopStep.EDITOR else DevelopStep.PICKER, photo = photo, preview = preview, exif = exif, lutId = lutId)
+        }
     }
 
     private fun closePhoto() {
         downloadJob?.cancel()
         original = null
+        base = null
+        pickerBase = null
+        synchronized(lutPreviews) { lutPreviews.clear() }
         library.editingKey = null
         saved.remove<String>(KEY_PHOTO)
+        saved.remove<String>(KEY_LUT)
         local.value = Local()
     }
 
     companion object {
-        /** Long edge of the editor preview (plan M6/M7). */
+        /** Long edge of the editor preview. */
         const val PREVIEW_EDGE = 1280
+
+        /** Long edge of the picker's previews. */
+        const val PICKER_EDGE = 256
+
+        /** LUT previews rendered at once. */
+        const val PREVIEW_JOBS = 2
         private const val KEY_PHOTO = "develop.photo"
+        private const val KEY_LUT = "develop.lut"
     }
 }

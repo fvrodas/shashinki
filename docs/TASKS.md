@@ -132,7 +132,8 @@ Implements `docs/DEVELOP_PLAN.md`; one commit per milestone. The task lists live
   - Verified on the Pixel 6a emulator with the demo camera: grid with badges, open a photo, Back, a shot adds a tile, landscape grid | photo
 - [x] M5a `develop-core`: `.cube` parser, LUT engine, film looks, JPEG metadata
 - [x] M5b LUT library and import (store; the Import tile and delete confirm are in M6)
-- [ ] M6 LUT picker
+- [x] M6 LUT picker
+  - Verified on the Pixel 6a emulator: looks rendered on the colour chart, import of `Teal Orange.cube` + `broken.cube` through the file picker (1 imported, 1 skipped), persisted across restart; only `files/luts` and DataStore on disk
 - [ ] M7 Editor with the strength slider
 - [ ] M8 Export to the gallery
 - [ ] M9 Polish, docs, hardware run
