@@ -158,6 +158,7 @@ capture confirmed through split interrupt packets. `AndroidUsbIo`, permission an
 | `data/develop/PhotoLibrary.kt`, `data/develop/ByteLru.kt` | Card listing, thumbnails and originals in memory only (D44), paused during interval runs (D41), trimmed on `onTrimMemory`, dropped on disconnect |
 | `data/develop/RenderedDemoCamera.kt` | Demo card of rendered photos (Canvas → JPEG in memory) with D70-like EXIF and thumbnails |
 | `data/develop/Developer.kt` | `ImageDecoder` seam and `AndroidImageDecoder` (subsampled, upright previews; thumbnails) |
+| `data/develop/LutStore.kt` | `LutStore` / `DataStoreLuts`: film looks first, then imported `.cube` files (validated, de-duplicated by SHA-256) in `filesDir/luts` with a JSON index in DataStore; parsed tables cached (~32 MB); `importSources(uris)` |
 | `ui/develop/DevelopTab.kt`, `ui/develop/DevelopViewModel.kt` | Develop tab: card grid (badges, states, paused note, pull to refresh), download overlay, photo pane; steps Library → Picker → Editor with Back |
 | `res/mipmap-anydpi/ic_launcher*.xml`, `res/drawable/ic_launcher_*.xml` | Adaptive icon (lens aperture on amber) with a themed monochrome layer |
 

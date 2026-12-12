@@ -131,7 +131,7 @@ Implements `docs/DEVELOP_PLAN.md`; one commit per milestone. The task lists live
 - [x] M4 Develop tab and photo grid
   - Verified on the Pixel 6a emulator with the demo camera: grid with badges, open a photo, Back, a shot adds a tile, landscape grid | photo
 - [x] M5a `develop-core`: `.cube` parser, LUT engine, film looks, JPEG metadata
-- [ ] M5b LUT library and import
+- [x] M5b LUT library and import (store; the Import tile and delete confirm are in M6)
 - [ ] M6 LUT picker
 - [ ] M7 Editor with the strength slider
 - [ ] M8 Export to the gallery

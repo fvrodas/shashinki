@@ -313,15 +313,15 @@ without EXIF gets only XMP.
 **Goal:** the user can import `.cube` files, which persist and are listed and deleted. Testable without the photo UI.
 
 Tasks:
-- [ ] M5b.1 `data/develop/LutStore`: imported files are copied into `filesDir/luts/<uuid>.cube`, and an index (id,
+- [x] M5b.1 `data/develop/LutStore`: imported files are copied into `filesDir/luts/<uuid>.cube`, and an index (id,
       display name from `TITLE` or the filename, size, import date) is kept as JSON in a Preferences DataStore,
       reusing the PresetStore pattern (D35). The four film looks are listed first and can't be deleted. These files
       are the user's LUT library, so they persist, unlike photo data (D44).
-- [ ] M5b.2 Import uses `ActivityResultContracts.OpenMultipleDocuments` with `*/*`, because `.cube` has no standard MIME
+- [x] M5b.2 Import uses `ActivityResultContracts.OpenMultipleDocuments` with `*/*`, because `.cube` has no standard MIME
       type. Each file is accepted by its `.cube` extension and a successful parse. The result is a typed summary
       ("3 imported, 1 skipped: wrong entry count"). Duplicates (same content hash) are skipped.
-- [ ] M5b.3 Parsed LUTs are kept in memory (`LruCache` by id, sized by float count) so the picker doesn't re-parse.
-- [ ] M5b.4 Delete with an in-place confirm, as presets do.
+- [x] M5b.3 Parsed LUTs are kept in memory (`LruCache` by id, sized by float count) so the picker doesn't re-parse.
+- [x] M5b.4 Delete (store side); the in-place confirm is part of the M6 picker.
 
 Tests: store round-trip (Robolectric, as in `DataStorePresetsTest`), import of valid, invalid and duplicate files from
 a temp `Uri`, delete removes both the file and the index entry, built-ins can't be deleted.

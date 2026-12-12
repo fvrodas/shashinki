@@ -13,6 +13,8 @@ import dev.shashinki.app.data.DataStorePresets
 import dev.shashinki.app.data.DataStoreSettings
 import dev.shashinki.app.data.DemoCamera
 import dev.shashinki.app.data.develop.AndroidImageDecoder
+import dev.shashinki.app.data.develop.DataStoreLuts
+import dev.shashinki.app.data.develop.LutStore
 import dev.shashinki.app.data.develop.ImageDecoder
 import dev.shashinki.app.data.develop.RenderedDemoCamera
 import dev.shashinki.app.data.PresetStore
@@ -69,6 +71,9 @@ abstract class DemoModule {
 abstract class DevelopModule {
     @Binds
     abstract fun imageDecoder(impl: AndroidImageDecoder): ImageDecoder
+
+    @Binds
+    abstract fun lutStore(impl: DataStoreLuts): LutStore
 }
 
 @Module
