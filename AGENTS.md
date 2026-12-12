@@ -36,7 +36,7 @@ Update this section when a milestone lands. The task list per milestone is in [`
 - **M5 polish: done** (merged into `main`). Two-pane layout, settings, app icon, release signing, README.
 - **Redesign** (branch `redesign`): dark instrument theme with Departure Mono, Control / Interval / Log tabs, session log. See `docs/TASKS.md`.
 - **Presets** (branch `ft/presets`): save, apply and delete exposure/interval presets; built-ins shown only if the camera supports them; camera-style header LCD with frames left (GetStorageInfo). See `docs/TASKS.md`.
-- **Develop** (branch `ft/develop`): see `docs/DEVELOP_PLAN.md`. M1 (`ptp-core` card objects) done.
+- **Develop** (branch `ft/develop`): see `docs/DEVELOP_PLAN.md`. M1 (`ptp-core` card objects) and M2 (transfer tests, card probe in Camera details) done.
 - Outstanding: the hardware checklist (plan §10.3) on a real D70.
 
 ## Sources of truth

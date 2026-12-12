@@ -113,6 +113,10 @@ offset 12 …    payload: up to 5 × u32 params (command/response/event) or the 
 | Resp | 0xA002 | Nikon OutOfFocus | AF failed; **not** fatal |
 | Resp | 0xA004 | Nikon InvalidStatus | Camera state forbids the change (e.g. the mode dial) |
 
+To check the object operations on a body, open Settings → Camera details: the **Card** section lists the advertised
+operations, the download method, the first files' ObjectInfo, and the measured GetThumb and 512 KB GetPartialObject
+times. Record the results here with ✅.
+
 Object formats: 0x3000 Undefined, 0x3001 Association (folder), 0x3801 EXIF/JPEG, 0x3808 JFIF. The D70 may report NEF
 as 0x3000 or a vendor code: classify by format **and** file extension (`.NEF`, `.NRW`). To be checked on the D70.
 

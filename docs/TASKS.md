@@ -125,7 +125,8 @@ Applies the presets part of the UX prototype.
 Implements `docs/DEVELOP_PLAN.md`; one commit per milestone. The task lists live in the plan.
 
 - [x] M1 `ptp-core` card objects: ObjectInfo, object operations, `listObjects` / `thumbnail` / `download`, `FakeCard`
-- [ ] M2 Transport check and Camera details card probe
+- [x] M2 Transport check and Camera details card probe
+  - [ ] Manual: read Camera details → Card on a D70 (JPEG, NEF and NEF+JPEG shots), record the facts in `docs/PROTOCOL.md`
 - [ ] M3 `PhotoLibrary` (in-memory)
 - [ ] M4 Develop tab and photo grid
 - [ ] M5a `develop-core`: `.cube` parser, LUT engine, film looks, JPEG metadata

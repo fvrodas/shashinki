@@ -28,8 +28,11 @@ internal class ScriptedUsbIo(
         return n
     }
 
+    /** The timeout passed to each bulk IN call, in order. */
+    val inTimeouts = mutableListOf<Int>()
+
     override fun bulkIn(buffer: ByteArray, offset: Int, length: Int, timeoutMs: Int): Int =
-        when (val next = reads.removeFirstOrNull() ?: -1) {
+        when (val next = reads.removeFirstOrNull().also { inTimeouts += timeoutMs } ?: -1) {
             is Int -> next
             is ByteArray -> {
                 require(next.size <= length) { "scripted read larger than the buffer" }

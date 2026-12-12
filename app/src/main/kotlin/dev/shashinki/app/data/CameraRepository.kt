@@ -6,6 +6,9 @@ import dev.shashinki.ptp.PtpResponseException
 import dev.shashinki.ptp.PtpProtocolException
 import dev.shashinki.ptp.PtpTransportException
 import dev.shashinki.ptp.nikon.CaptureResult
+import dev.shashinki.ptp.nikon.CardException
+import dev.shashinki.ptp.nikon.DownloadMethod
+import dev.shashinki.ptp.nikon.ObjectKind
 import dev.shashinki.ptp.nikon.ExposureFormat
 import dev.shashinki.ptp.nikon.Kind
 import dev.shashinki.ptp.nikon.Nikon
@@ -26,6 +29,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
+import kotlin.time.TimeSource
+import kotlin.time.measureTimedValue
 import javax.inject.Singleton
 
 /**
@@ -169,7 +174,66 @@ class CameraRepository @Inject constructor(
                         appendLine("0x%04X: read failed (%s)".format(code, e.message))
                     }
                 }
+                appendLine()
+                appendCardReport(cam)
             }.trimEnd()
+        }
+    }
+
+    /**
+     * The card part of [cameraDetails]: advertised object operations, the download method, the
+     * first files with their ObjectInfo, and the measured thumbnail and chunk throughput (to check a
+     * body before relying on it; Develop plan M2). Reads only; nothing on the card changes.
+     */
+    private suspend fun StringBuilder.appendCardReport(cam: NikonCamera) {
+        appendLine("Card")
+        val ops = listOf(
+            Ptp.OC_GET_OBJECT_HANDLES to "GetObjectHandles",
+            Ptp.OC_GET_OBJECT_INFO to "GetObjectInfo",
+            Ptp.OC_GET_THUMB to "GetThumb",
+            Ptp.OC_GET_OBJECT to "GetObject",
+            Ptp.OC_GET_PARTIAL_OBJECT to "GetPartialObject",
+        )
+        ops.forEach { (op, name) ->
+            appendLine("  0x%04X %s: %s".format(op, name, if (cam.info.supportsOp(op)) "yes" else "no"))
+        }
+        appendLine("  Download method: ${cam.downloadMethod}")
+        val objects = try {
+            cam.listObjects()
+        } catch (e: CardException) {
+            appendLine("  Listing failed: ${e.message}")
+            return
+        } catch (e: PtpResponseException) {
+            appendLine("  Listing failed: ${e.message}")
+            return
+        }
+        val kinds = objects.groupingBy { it.kind }.eachCount()
+        appendLine("  Files: ${objects.size} (" + ObjectKind.entries.joinToString { "${kinds[it] ?: 0} ${it.name}" } + ")")
+        objects.take(DETAIL_OBJECTS).forEach { o ->
+            val i = o.info
+            appendLine(
+                "  %s: format 0x%04X, %d B, thumb 0x%04X %dx%d (%d B), image %dx%d, %s".format(
+                    i.filename, i.format, i.compressedSize, i.thumbFormat, i.thumbWidth, i.thumbHeight, i.thumbSize,
+                    i.imageWidth, i.imageHeight, i.captureDate.ifEmpty { "no date" },
+                ),
+            )
+        }
+        val sample = objects.firstOrNull { it.kind == ObjectKind.JPEG } ?: objects.firstOrNull() ?: return
+        try {
+            val (thumb, thumbTime) = TimeSource.Monotonic.measureTimedValue { cam.thumbnail(sample.handle) }
+            appendLine("  GetThumb ${sample.filename}: ${thumb?.size ?: 0} B in ${thumbTime.inWholeMilliseconds} ms")
+            if (cam.downloadMethod == DownloadMethod.PARTIAL) {
+                val want = minOf(sample.size, PROBE_BYTES)
+                val (bytes, time) = TimeSource.Monotonic.measureTimedValue {
+                    cam.session.getPartialObject(sample.handle, 0, want).size
+                }
+                val kbps = if (time.inWholeMilliseconds > 0) bytes * 1000L / 1024 / time.inWholeMilliseconds else 0
+                appendLine("  GetPartialObject $bytes B in ${time.inWholeMilliseconds} ms ($kbps KB/s)")
+            }
+        } catch (e: PtpResponseException) {
+            appendLine("  Timing failed: ${e.message}")
+        } catch (e: CardException) {
+            appendLine("  Timing failed: ${e.message}")
         }
     }
 
@@ -309,5 +373,7 @@ class CameraRepository @Inject constructor(
     companion object {
         const val DEMO_NAME = "D70 (demo)"
         private const val PROP_CHANGE_DEBOUNCE_MS = 300L
+        private const val DETAIL_OBJECTS = 5
+        private const val PROBE_BYTES = 512L * 1024
     }
 }

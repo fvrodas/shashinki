@@ -194,4 +194,19 @@ class CameraRepositoryTest {
         assertTrue("  40 -> 1/250" in report, report)
         assertTrue("0xD100: not advertised" in report, report)
     }
+
+    @Test
+    fun `camera details report the card`() = runBlocking<Unit> {
+        val fake = link.plug()
+        fake.card.add(dev.shashinki.ptp.nikon.fake.FakeObject.jpeg("DSC_0001.JPG", "20260101T120000"))
+        val repo = repository()
+        repo.awaitExposure()
+        val report = repo.cameraDetails()!!
+        assertTrue("  0x101B GetPartialObject: yes" in report, report)
+        assertTrue("  Download method: PARTIAL" in report, report)
+        assertTrue("  Files: 1 (1 JPEG, 0 RAW, 0 OTHER)" in report, report)
+        assertTrue("  DSC_0001.JPG: format 0x3801, 4000 B, thumb 0x3801 160x120 (256 B), image 3008x2000, 20260101T120000" in report, report)
+        assertTrue("  GetThumb DSC_0001.JPG: 256 B in" in report, report)
+        assertTrue("  GetPartialObject 4000 B in" in report, report)
+    }
 }

@@ -159,14 +159,14 @@ Tests (JVM, test-first per AGENTS):
 speeds.
 
 Tasks:
-- [ ] M2.1 `ptp-android` test: `SimulatedUsb` with a multi-MB data container (e.g. 3 MB GetObject) and with
+- [x] M2.1 `ptp-android` test: `SimulatedUsb` with a multi-MB data container (e.g. 3 MB GetObject) and with
       GetPartialObject chunks over 64-byte packets. Checks reassembly, ZLP handling at exact packet multiples, and
       that the 10 s read timeout applies per bulk read, not per container.
-- [ ] M2.2 Settings → Camera details: add a "Card" section to `CameraRepository.cameraDetails()`: the advertised
+- [x] M2.2 Settings → Camera details: add a "Card" section to `CameraRepository.cameraDetails()`: the advertised
       object operations, `DownloadMethod`, the object count, and the first 5 objects (filename, format code, size,
       thumb size, image W×H, capture date). Copy already exists.
-- [ ] M2.3 Same report: time one GetThumb and one 512 KB GetPartialObject and print the throughput in KB/s.
-- [ ] Manual (D70): read Camera details with a card that holds JPEG, NEF and NEF+JPEG shots. Record in
+- [x] M2.3 Same report: time one GetThumb and one 512 KB GetPartialObject and print the throughput in KB/s.
+- [ ] Manual (D70, pending: needs the camera): read Camera details with a card that holds JPEG, NEF and NEF+JPEG shots. Record in
       `docs/PROTOCOL.md` ✅ the NEF format code, whether 0x101B is supported, the thumbnail size and format, the
       measured throughput, and the size of the NEF's embedded preview if it can be seen.
 
