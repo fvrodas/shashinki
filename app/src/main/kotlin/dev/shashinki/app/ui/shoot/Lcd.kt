@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import dev.shashinki.app.R
+import dev.shashinki.app.ui.theme.Dseg14
 import dev.shashinki.app.ui.theme.Shashinki
 import dev.shashinki.app.ui.theme.SquareShape
 import dev.shashinki.ptp.nikon.ExposureFormat
@@ -122,8 +123,10 @@ fun Lcd(
     val glass by animateColorAsState(if (backlight) c.lcdLit else c.lcd, tween(240), label = "backlight")
     val ink = c.lcdInk
     val ghost = ink.copy(alpha = if (backlight) 0.13f else 0.10f)
-    val big = if (compact) 22.sp else 33.sp
-    val small = if (compact) 16.sp else 22.sp
+    // DSEG14 digits are wider than the UI font; these sizes keep the status flags visible during a run.
+    val big = if (compact) 19.sp else 33.sp
+    val small = if (compact) 14.sp else 22.sp
+    val framesSize = if (compact) 14.sp else 19.sp
     val description = lcdDescription(readout, backlight)
     Box(
         modifier
@@ -142,25 +145,25 @@ fun Lcd(
             .clipToBounds(),
     ) {
         val main: @Composable RowScope.() -> Unit = {
-            Seg(readout.shutter, "8888", big, ink, ghost, blink = Kind.SHUTTER in readout.writing || readout.exposing, tag = "lcd-shutter")
+            Seg(readout.shutter, "~~~~", big, ink, ghost, blink = Kind.SHUTTER in readout.writing || readout.exposing, tag = "lcd-shutter")
             LcdUnit("F", ink, Modifier.padding(start = 8.dp))
-            Seg(readout.aperture, "8.8", big, ink, ghost, blink = Kind.APERTURE in readout.writing, tag = "lcd-aperture")
+            Seg(readout.aperture, "~.~", big, ink, ghost, blink = Kind.APERTURE in readout.writing, tag = "lcd-aperture")
         }
         val iso: @Composable RowScope.() -> Unit = {
             LcdUnit("ISO", ink)
-            Seg(readout.iso, "8888", small, ink, ghost, blink = Kind.ISO in readout.writing, tag = "lcd-iso")
+            Seg(readout.iso, "~~~~", small, ink, ghost, blink = Kind.ISO in readout.writing, tag = "lcd-iso")
         }
         val flags: @Composable RowScope.() -> Unit = {
+            val iv = readout.interval
             Flag(readout.mode ?: "M", on = readout.mode != null, ink, ghost)
             Flag("PTP", on = true, ink, ghost)
             Flag("WR", on = readout.writing.isNotEmpty(), ink, ghost, blink = true)
-            val iv = readout.interval
             Flag(if (iv != null) "INT %03d/%03d".format(iv.first, iv.second) else "INT", on = iv != null, ink, ghost, tag = "lcd-int")
         }
         val tail: @Composable RowScope.() -> Unit = {
             Battery(readout.battery, ink, ghost)
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Seg(readout.frames, "8888", small, ink, ghost, blink = false, tag = "lcd-frames")
+                Seg(readout.frames, "~~~~", framesSize, ink, ghost, blink = false, tag = "lcd-frames")
                 LcdUnit(stringResource(R.string.lcd_left), ink)
             }
         }
@@ -191,10 +194,13 @@ fun Lcd(
     }
 }
 
-/** Digits over ghost segments, right-aligned as on the camera. */
+/**
+ * Digits over unlit segments, right-aligned as on the camera. In DSEG14 `~` lights all 14 segments
+ * and `.` takes no width, so `~~~~` and `~.~` sit exactly behind the digits.
+ */
 @Composable
 private fun Seg(value: String, ghostText: String, size: TextUnit, ink: Color, ghost: Color, blink: Boolean, tag: String) {
-    val style = TextStyle(fontFamily = Shashinki.type.md.fontFamily, fontSize = size, lineHeight = size, textAlign = TextAlign.End)
+    val style = TextStyle(fontFamily = Dseg14, fontSize = size, lineHeight = size * 1.15f, textAlign = TextAlign.End)
     Box(Modifier.testTag(tag), contentAlignment = Alignment.BottomEnd) {
         Text(ghostText, style = style, color = ghost, maxLines = 1, softWrap = false)
         Text(value, style = style, color = ink, maxLines = 1, softWrap = false, modifier = Modifier.alpha(blinkAlpha(blink)))

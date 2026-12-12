@@ -100,6 +100,7 @@ Applies the presets part of the UX prototype.
 - [x] L2 Repository: `framesLeft` read on connect, after each shot and on re-read
 - [x] L3 Camera-style LCD in the header (digits, flags, battery, frames left, backlight); model moves beside the wordmark
 - [x] L4 The capture button, the Intervalometer's Exposure row and the Exposure head (mode) no longer repeat what the LCD shows
+- [x] L5 LCD digits in DSEG14 Classic (14-segment, OFL; license in `licenses/`)
 - [ ] Manual: check GetStorageInfo's FreeSpaceInImages on a real D70, then mark it ✅ in `docs/PROTOCOL.md`
 - Verified on the Pixel 6a emulator with the demo camera: portrait and landscape, backlight, 412 → 411 after a shot, `INT 001/010` during a run
 

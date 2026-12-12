@@ -130,7 +130,7 @@ capture confirmed through split interrupt packets. `AndroidUsbIo`, permission an
 | `service/IntervalService.kt`, `service/IntervalNotifications.kt` | Foreground service, wake lock, notifications with Stop |
 | `ui/UiText.kt`, `ui/ErrorMessages.kt` | Typed resource text; error and lock → message mapping |
 | `ui/theme/Theme.kt` | Dark instrument palette, Departure Mono type scale, square shapes; exposed as `Shashinki.colors` / `Shashinki.type` and mapped onto Material 3 (D30) |
-| `res/font/departure_mono.otf`, `res/drawable/px_*.xml` | Departure Mono (OFL) and pixel icons from the Memory set (Apache-2.0); notices in `licenses/` |
+| `res/font/departure_mono.otf`, `res/font/dseg14_classic_regular.ttf`, `res/drawable/px_*.xml` | Departure Mono and DSEG14 Classic (both OFL), and pixel icons from the Memory set (Apache-2.0); notices in `licenses/` |
 | `ui/shoot/SettingsDialog.kt`, `ui/shoot/SettingsViewModel.kt` | Settings sheet |
 | `data/Settings.kt`, `data/ShotFeedback.kt` | `SettingsStore` (DataStore), vibration feedback |
 | `data/Preset.kt`, `data/PresetResolver.kt`, `data/PresetStore.kt` | Preset model and built-ins; matching presets to the camera's offered values (D34); `PresetStore` (DataStore + JSON, D35) |
@@ -296,10 +296,10 @@ ConnectViewModel / ShootViewModel / IntervalViewModel ◄── collect ── r
   uppercase metadata labels, one accent colour for the shutter, recording and errors (D30).
 - **Tabs:** the Shoot screen has Control, Interval and Log tabs held in `rememberSaveable` state (D31).
 - **Header LCD** (D37): a camera-style top display under the wordmark and model. It shows shutter, aperture and ISO in
-  pixel digits over ghost `8`s (pending ± values, blinking while written or exposing), and a status line with the mode,
+  14-segment digits (DSEG14 Classic, OFL; `~` draws the unlit segments behind them) (pending ± values, blinking while written or exposing), and a status line with the mode,
   PTP, WR (writing) and `INT 003/010` flags, a four-bar battery (blinking below 20%) and frames left. Tapping it
-  toggles an amber backlight (saveable UI state). In landscape it shares the one-line header and the wordmark and model
-  are hidden; the flags give way first when space is short.
+  toggles an amber backlight (saveable UI state). In landscape it shares the one-line header: the wordmark and model
+  are hidden and Eject is icon-only; the flags give way first if space is still short.
 - **Adaptive layout:** below 600 dp, or in portrait, a bottom tab bar; from 600 dp in landscape a side rail, and each tab
   splits into two columns (exposure | shutter, setup | plan, countdown | progress, two-column log). Sheets slide in from
   the bottom in portrait and from the right in landscape.

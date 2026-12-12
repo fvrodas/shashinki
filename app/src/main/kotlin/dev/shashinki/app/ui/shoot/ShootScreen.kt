@@ -188,13 +188,18 @@ private fun Header(
         showWordmarkCompact = false,
         actions = {
             IconKey(R.drawable.px_sliders, stringResource(R.string.settings), onSettings)
-            InstrumentButton(
-                stringResource(R.string.disconnect),
-                onEject,
-                Modifier.semantics { contentDescription = ejectDescription }.testTag("eject"),
-                style = ButtonStyle.Ghost,
-                icon = R.drawable.px_logout,
-            )
+            if (compact) {
+                // Icon only in the one-line landscape header, as in the design, so the LCD keeps its room.
+                IconKey(R.drawable.px_logout, ejectDescription, onEject, Modifier.testTag("eject"))
+            } else {
+                InstrumentButton(
+                    stringResource(R.string.disconnect),
+                    onEject,
+                    Modifier.semantics { contentDescription = ejectDescription }.testTag("eject"),
+                    style = ButtonStyle.Ghost,
+                    icon = R.drawable.px_logout,
+                )
+            }
         },
         subtitle = {
             // The model and the untested warning; the LCD below carries the live status.
@@ -216,9 +221,9 @@ private fun Header(
 }
 
 @Composable
-private fun IconKey(@DrawableRes icon: Int, description: String, onClick: () -> Unit) {
+private fun IconKey(@DrawableRes icon: Int, description: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
-        Modifier
+        modifier
             .size(44.dp)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description },

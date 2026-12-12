@@ -49,6 +49,9 @@ data class ShashinkiColors(
 
 val DepartureMono = FontFamily(Font(R.font.departure_mono, FontWeight.Normal))
 
+/** 14-segment display face for the header LCD's digits (DSEG14 Classic, OFL). `~` lights every segment. */
+val Dseg14 = FontFamily(Font(R.font.dseg14_classic_regular, FontWeight.Normal))
+
 /** The type scale from the design (sp): 13, 14, 16, 22, 44, 66. Departure Mono has one weight. */
 @Immutable
 data class ShashinkiType(
