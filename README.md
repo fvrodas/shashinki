@@ -93,7 +93,7 @@ Toolchain: JDK 17, Gradle wrapper (9.9.2), AGP 9.5, Kotlin 2.4. Android SDK plat
 AI tools were used to build this project:
 
 - **Reverse engineering.** The camera protocol knowledge behind Shashinki came from reverse engineering an old Nikon
-  desktop application with the help of AI. Only the resulting protocol facts (operation and property codes, data
+  desktop application (Nikon Capture v4.4.0 for PowerPC MacOS) with the help of AI. Only the resulting protocol facts (operation and property codes, data
   layouts, camera behaviour) are used here. No Nikon code, binaries or disassembly are part of this repository.
 - **Development.** The app and libraries were written with an AI coding assistant (Claude Code), working from the plan
   and rules in [`ANDROID_PORT_PLAN.md`](ANDROID_PORT_PLAN.md) and [`AGENTS.md`](AGENTS.md).
