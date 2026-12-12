@@ -298,9 +298,9 @@ private fun LastShot(last: JournalEntry?) {
     }
 }
 
-/** `f/8 · 1/250 · ISO 200` from the settings the camera supports. */
+/** `f/8 · 1/250 · ISO 200` from the settings the camera supports, as a preset would save them. */
 internal fun exposureLine(e: Exposure): String =
-    Kind.entries.map { e[it] }.filter { it.supported }.joinToString(" · ") { it.text }
+    Kind.entries.map { e[it] }.filter { it.supported }.joinToString(" · ") { ExposureFormat.format(it.code, it.value) }
 
 @Composable
 private fun ValuePicker(setting: Setting, chosen: Long, onPick: (Long) -> Unit, onDismiss: () -> Unit) {

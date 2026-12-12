@@ -1,5 +1,7 @@
 package dev.shashinki.app.ui.shoot
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -10,17 +12,22 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import dev.shashinki.app.R
 import dev.shashinki.app.data.Settings
+import dev.shashinki.app.ui.components.InstrumentButton
+import dev.shashinki.app.ui.components.Meta
 import dev.shashinki.app.ui.components.Rule
 import dev.shashinki.app.ui.components.Sheet
 import dev.shashinki.app.ui.theme.Shashinki
@@ -33,9 +40,11 @@ fun SettingsDialog(
     onKeepScreenOn: (Boolean) -> Unit,
     onVibrate: (Boolean) -> Unit,
     onDismiss: () -> Unit,
+    details: String? = null,
+    onLoadDetails: () -> Unit = {},
 ) {
     Sheet(onDismiss = onDismiss, title = stringResource(R.string.settings), closeLabel = stringResource(R.string.done)) {
-        Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(0.dp)) {
             Rule()
             SwitchRow(stringResource(R.string.settings_keep_screen_on), settings.keepScreenOn, onKeepScreenOn, "setting-screen")
             Rule()
@@ -46,6 +55,38 @@ fun SettingsDialog(
                 style = Shashinki.type.sm,
                 color = Shashinki.colors.muted,
                 modifier = Modifier.padding(top = 16.dp),
+            )
+            CameraDetails(details, onLoadDetails)
+        }
+    }
+}
+
+/** A plain-text report of the camera's shutter encoding, to read or copy when checking a body. */
+@Composable
+private fun CameraDetails(details: String?, onLoad: () -> Unit) {
+    val context = LocalContext.current
+    Column(Modifier.padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Meta(stringResource(R.string.settings_camera_details))
+        if (details == null) {
+            InstrumentButton(stringResource(R.string.settings_camera_details_read), onLoad, Modifier.fillMaxWidth().testTag("camera-details-read"))
+        } else {
+            Text(
+                details,
+                style = Shashinki.type.xs,
+                color = Shashinki.colors.muted,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, Shashinki.colors.rule, SquareShape)
+                    .padding(12.dp)
+                    .testTag("camera-details"),
+            )
+            InstrumentButton(
+                stringResource(R.string.settings_camera_details_copy),
+                {
+                    val clipboard = context.getSystemService(ClipboardManager::class.java)
+                    clipboard?.setPrimaryClip(ClipData.newPlainText("Camera details", details))
+                },
+                Modifier.fillMaxWidth(),
             )
         }
     }

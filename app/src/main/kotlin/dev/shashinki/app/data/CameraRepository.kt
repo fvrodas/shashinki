@@ -1,10 +1,14 @@
 package dev.shashinki.app.data
 
+import dev.shashinki.ptp.PropForm
 import dev.shashinki.ptp.Ptp
+import dev.shashinki.ptp.PtpResponseException
 import dev.shashinki.ptp.PtpProtocolException
 import dev.shashinki.ptp.PtpTransportException
 import dev.shashinki.ptp.nikon.CaptureResult
+import dev.shashinki.ptp.nikon.ExposureFormat
 import dev.shashinki.ptp.nikon.Kind
+import dev.shashinki.ptp.nikon.Nikon
 import dev.shashinki.ptp.nikon.NikonCamera
 import dev.shashinki.ptp.nikon.fake.FakeCamera
 import dev.shashinki.ptp.android.UsbMode
@@ -123,6 +127,49 @@ class CameraRepository @Inject constructor(
         } finally {
             updateConnected { it.copy(busy = false) }
             if (camera === cam) refreshFrames(cam)
+        }
+    }
+
+    /**
+     * A plain-text report of the camera's identity and shutter properties, with every raw value the
+     * camera offers and the label the app gives it, for checking a body's encoding (e.g. the D70's
+     * fast speeds). `null` when no camera is open.
+     */
+    suspend fun cameraDetails(): String? {
+        val cam = camera ?: return null
+        return guard {
+            buildString {
+                val info = cam.info
+                appendLine("Model: ${cam.model} (PID 0x%04X)".format(cam.pid))
+                appendLine("Firmware: ${info.deviceVersion.ifEmpty { "?" }}")
+                appendLine("Vendor extension: 0x%X v%d".format(info.vendorExtensionId, info.vendorExtensionVersion))
+                appendLine("Shutter property in use: 0x%04X".format(cam.propFor(Kind.SHUTTER)))
+                for (code in listOf(Nikon.PROP_EXPOSURE_TIME, Nikon.PROP_NIKON_SHUTTER)) {
+                    appendLine()
+                    if (!info.supportsProp(code)) {
+                        appendLine("0x%04X: not advertised".format(code))
+                        continue
+                    }
+                    try {
+                        val d = cam.session.getDevicePropDesc(code)
+                        appendLine(
+                            "0x%04X: type 0x%04X, %s, current %d (%s)".format(
+                                code, d.dataType, if (d.writable) "writable" else "read-only", d.current, ExposureFormat.format(code, d.current),
+                            ),
+                        )
+                        when (val form = d.form) {
+                            is PropForm.Enumeration -> {
+                                appendLine("  enum of ${form.values.size}, in camera order:")
+                                form.values.forEach { v -> appendLine("  $v -> ${ExposureFormat.format(code, v)}") }
+                            }
+                            is PropForm.Range -> appendLine("  range ${form.min}..${form.max} step ${form.step}")
+                            PropForm.None -> appendLine("  no form")
+                        }
+                    } catch (e: PtpResponseException) {
+                        appendLine("0x%04X: read failed (%s)".format(code, e.message))
+                    }
+                }
+            }.trimEnd()
         }
     }
 

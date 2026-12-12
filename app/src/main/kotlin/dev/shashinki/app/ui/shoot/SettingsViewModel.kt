@@ -3,15 +3,39 @@ package dev.shashinki.app.ui.shoot
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dev.shashinki.app.data.CameraRepository
 import dev.shashinki.app.data.Settings
 import dev.shashinki.app.data.SettingsStore
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
-class SettingsViewModel @Inject constructor(private val store: SettingsStore) : ViewModel() {
+class SettingsViewModel @Inject constructor(
+    private val store: SettingsStore,
+    private val repository: CameraRepository,
+) : ViewModel() {
     val settings: StateFlow<Settings> = store.settings
+
+    private val _details = MutableStateFlow<String?>(null)
+
+    /** The camera details report once loaded (see [CameraRepository.cameraDetails]). */
+    val details: StateFlow<String?> = _details.asStateFlow()
+
+    fun loadDetails() {
+        viewModelScope.launch {
+            _details.value = try {
+                repository.cameraDetails()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                "Reading the camera failed: ${e.message}"
+            }
+        }
+    }
 
     fun setKeepScreenOn(on: Boolean) {
         viewModelScope.launch { store.setKeepScreenOn(on) }

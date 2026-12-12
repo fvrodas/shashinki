@@ -82,13 +82,15 @@ class IntervalViewModel @Inject constructor(
             IntervalUiState(f, plan, problem, progress, now, summaryDismissed = gone != null && gone === progress.summary)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), IntervalUiState())
 
-    fun onEvery(text: String) = fields.update { it.copy(every = text) }
+    fun onEvery(text: String) = fields.update { it.copy(every = clockDigits(text)) }
 
     fun onCount(text: String) = fields.update { it.copy(count = text) }
 
-    fun onDelay(text: String) = fields.update { it.copy(delay = text) }
+    fun onDelay(text: String) = fields.update { it.copy(delay = clockDigits(text)) }
 
     fun start() {
+        // Start can be tapped without leaving a field: tidy 15:80 into 16:20 before saving the plan.
+        fields.update { it.copy(every = normalizeClockDigits(it.every), delay = normalizeClockDigits(it.delay)) }
         val (plan, problem) = parse(fields.value)
         if (plan == null || problem != null || controller.isRunning) return
         val demo = (repository.state.value as? CameraState.Connected)?.info?.demo == true
@@ -101,7 +103,7 @@ class IntervalViewModel @Inject constructor(
     /** Fills the interval and count from a preset; the delay is kept. Ignored while a run is active. */
     fun applyPreset(every: Duration, count: Int) {
         if (controller.isRunning) return
-        fields.update { it.copy(every = formatPresetEvery(every), count = count.toString()) }
+        fields.update { it.copy(every = clockDigitsOf(every), count = count.toString()) }
         dismissSummary()
     }
 
@@ -119,15 +121,11 @@ class IntervalViewModel @Inject constructor(
 
 /** Parses the typed fields into a plan, and checks it with [validate] (shutter and Bulb rules). */
 internal fun parsePlan(f: PlanFields, validate: (IntervalPlan) -> PlanProblem?): Pair<IntervalPlan?, PlanInputProblem?> {
-    val every = parseDurationInput(f.every) ?: return null to PlanInputProblem.BadInterval
+    val every = parseClockDigits(f.every) ?: return null to PlanInputProblem.BadInterval
     val count = f.count.trim().toIntOrNull()?.takeIf { it in 1..MAX_PLAN_COUNT } ?: return null to PlanInputProblem.BadCount
-    val delay = if (f.delay.isBlank()) Duration.ZERO else parseDurationInput(f.delay) ?: return null to PlanInputProblem.BadDelay
+    val delay = if (f.delay.isBlank()) Duration.ZERO else parseClockDigits(f.delay) ?: return null to PlanInputProblem.BadDelay
     val plan = IntervalPlan(every, count, delay)
     return plan to validate(plan)?.let(PlanInputProblem::Plan)
 }
-
-/** Seconds below a minute (`30`), clock form from one minute (`1:30`), as the field accepts both. */
-internal fun formatPresetEvery(every: Duration): String =
-    if (every.inWholeSeconds < 60) formatSeconds(every) else formatClock(every)
 
 private const val MAX_PLAN_COUNT = 99_999

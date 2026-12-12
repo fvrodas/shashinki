@@ -62,6 +62,7 @@ private fun ShootRoute(
     var showPresets by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(interval.fields) { presetsVm.setPlanFields(interval.fields) }
     val settings by settingsVm.settings.collectAsStateWithLifecycle()
+    val details by settingsVm.details.collectAsStateWithLifecycle()
     var showSettings by rememberSaveable { mutableStateOf(false) }
     val view = LocalView.current
     DisposableEffect(settings.keepScreenOn) {
@@ -74,6 +75,8 @@ private fun ShootRoute(
             onKeepScreenOn = settingsVm::setKeepScreenOn,
             onVibrate = settingsVm::setVibrate,
             onDismiss = { showSettings = false },
+            details = details,
+            onLoadDetails = settingsVm::loadDetails,
         )
     }
     // Ask once for notifications (API 33+) when a run starts; the run works either way.

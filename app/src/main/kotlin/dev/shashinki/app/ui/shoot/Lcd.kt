@@ -57,7 +57,10 @@ import kotlin.math.ceil
 
 /** What the camera-style LCD shows, as the camera's own top display would. */
 data class LcdReadout(
-    /** `250` for 1/250, `30"` for 30 s, `--` when unknown. */
+    /**
+     * `250` for 1/250, `30"` for 30 s, `--` when unknown. A reading that could be two speeds
+     * is `8000|6400`; the display alternates between them.
+     */
     val shutter: String,
     /** `5.6`, without `f/`. */
     val aperture: String,
@@ -83,7 +86,8 @@ fun lcdReadout(state: ShootUiState): LcdReadout {
     val e = state.exposure
     fun text(kind: Kind): String? {
         val s = e?.get(kind)?.takeIf { it.supported } ?: return null
-        return ExposureFormat.format(s.code, state.pending[kind] ?: s.value)
+        // A pending value is one the app is writing, so its speed is known; a reading may not be.
+        return state.pending[kind]?.let { ExposureFormat.format(s.code, it) } ?: s.text
     }
     val shutter = text(Kind.SHUTTER)
     return LcdReadout(
@@ -96,7 +100,7 @@ fun lcdReadout(state: ShootUiState): LcdReadout {
         interval = if (state.intervalRunning) state.intervalDone to state.intervalCount else null,
         battery = e?.battery?.toInt(),
         frames = state.framesLeft?.let(::framesText) ?: NONE,
-        shutterSpoken = shutter ?: NONE,
+        shutterSpoken = shutter?.replace("|", " or 1/") ?: NONE,
         framesLeft = state.framesLeft,
     )
 }
@@ -145,7 +149,10 @@ fun Lcd(
             .clipToBounds(),
     ) {
         val main: @Composable RowScope.() -> Unit = {
-            Seg(readout.shutter, "~~~~", big, ink, ghost, blink = Kind.SHUTTER in readout.writing || readout.exposing, tag = "lcd-shutter")
+            // An ambiguous reading (8000|6400) shows each speed for half a second in turn.
+            val speeds = readout.shutter.split('|')
+            val shown = if (speeds.size > 1) speeds[if (blinkAlpha(true) > 0.5f) 0 else 1] else speeds[0]
+            Seg(shown, "~~~~", big, ink, ghost, blink = Kind.SHUTTER in readout.writing || readout.exposing, tag = "lcd-shutter")
             LcdUnit("F", ink, Modifier.padding(start = 8.dp))
             Seg(readout.aperture, "~.~", big, ink, ghost, blink = Kind.APERTURE in readout.writing, tag = "lcd-aperture")
         }

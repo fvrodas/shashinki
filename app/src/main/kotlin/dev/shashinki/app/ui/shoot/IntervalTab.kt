@@ -36,6 +36,7 @@ import dev.shashinki.app.data.ShotLog
 import dev.shashinki.app.data.ShotStatus
 import dev.shashinki.app.ui.components.BigField
 import dev.shashinki.app.ui.components.ButtonStyle
+import dev.shashinki.app.ui.components.ClockField
 import dev.shashinki.app.ui.components.InstrumentButton
 import dev.shashinki.app.ui.components.LinkButton
 import dev.shashinki.app.ui.components.Meta
@@ -150,11 +151,11 @@ private fun Fields(
     val problem = state.problem
     val c = Shashinki.colors
     Field(stringResource(R.string.interval_every)) {
-        BigField(
+        ClockField(
             state.fields.every, onEvery,
             Modifier.fillMaxWidth().testTag("field-every"),
             error = problem == PlanInputProblem.BadInterval || problem.isTooShort(),
-            keyboardType = KeyboardType.Text,
+            normalize = ::normalizeClockDigits,
         )
         Text(stringResource(R.string.interval_fields_hint), style = Shashinki.type.sm, color = c.muted)
     }
@@ -179,13 +180,13 @@ private fun Fields(
         }
     }
     Field(stringResource(R.string.interval_delay)) {
-        BigField(
+        ClockField(
             state.fields.delay, onDelay,
             Modifier.fillMaxWidth().testTag("field-delay"),
             error = problem == PlanInputProblem.BadDelay,
-            keyboardType = KeyboardType.Text,
             textStyle = Shashinki.type.lg,
             onDone = onStart,
+            normalize = ::normalizeClockDigits,
         )
         Text(stringResource(R.string.interval_delay_hint), style = Shashinki.type.sm, color = c.muted)
     }

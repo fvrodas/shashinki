@@ -206,4 +206,14 @@ class ShootScreenTest {
         assertEquals("12K", r.frames)
         assertEquals("--", lcdReadout(ShootUiState()).frames)
     }
+
+    @Test
+    fun anAmbiguousShutterReadingShowsBothSpeeds() {
+        // The D70 reports 1 at 1/8000 and at 1/6400; a write of 1 sets 1/6400.
+        val r = lcdReadout(ShootUiState(info = info, exposure = exposure { shutter = 1 }))
+        assertEquals("8000|6400", r.shutter)
+        assertEquals("1/8000 or 1/6400", r.shutterSpoken)
+        val writing = lcdReadout(ShootUiState(info = info, exposure = exposure { shutter = 40 }, pending = mapOf(Kind.SHUTTER to 1L)))
+        assertEquals("6400", writing.shutter)
+    }
 }

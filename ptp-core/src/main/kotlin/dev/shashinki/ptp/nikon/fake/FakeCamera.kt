@@ -46,6 +46,15 @@ public class FakeCamera : Transport, EventSource {
     /** Advertises GetStorageIDs and GetStorageInfo. */
     @Volatile public var storageOps: Boolean = true
 
+    /**
+     * Also advertises Nikon's shutter property 0xD100 (num<<16 | den), as the D70 does next to
+     * 0x500D. Off by default, so the demo and older tests keep using 0x500D.
+     */
+    @Volatile public var nikonShutter: Boolean = false
+
+    /** The 0xD100 value when [nikonShutter] is on. */
+    @Volatile public var nikonShutterValue: Long = NIKON_SHUTTERS[2]
+
     /** Photos taken so far. */
     @Volatile public var shots: Int = 0
         private set
@@ -203,7 +212,7 @@ public class FakeCamera : Transport, EventSource {
         properties = listOf(
             Nikon.PROP_BATTERY_LEVEL, Nikon.PROP_F_NUMBER, Nikon.PROP_EXPOSURE_TIME,
             Nikon.PROP_EXPOSURE_PROGRAM, Nikon.PROP_EXPOSURE_INDEX,
-        ),
+        ) + listOfNotNull(Nikon.PROP_NIKON_SHUTTER.takeIf { nikonShutter }),
         manufacturer = "Nikon Corporation",
         model = "D70 (emulated)",
         deviceVersion = "V1.00",
@@ -216,6 +225,7 @@ public class FakeCamera : Transport, EventSource {
         return when (code) {
             Nikon.PROP_F_NUMBER -> enum(DataType.UINT16, fNumber, APERTURES)
             Nikon.PROP_EXPOSURE_TIME -> enum(DataType.UINT32, shutter, SHUTTERS)
+            Nikon.PROP_NIKON_SHUTTER -> if (nikonShutter) enum(DataType.UINT32, nikonShutterValue, NIKON_SHUTTERS) else null
             Nikon.PROP_EXPOSURE_INDEX -> enum(DataType.UINT16, iso, ISOS)
             Nikon.PROP_EXPOSURE_PROGRAM -> enum(DataType.UINT16, mode, MODES, writable = false)
             Nikon.PROP_BATTERY_LEVEL -> PropDesc(code, DataType.UINT8, false, battery, battery, PropForm.Range(0, 100, 1))
@@ -245,6 +255,10 @@ public class FakeCamera : Transport, EventSource {
             Nikon.PROP_EXPOSURE_TIME -> {
                 if (mode != ExposureMode.MANUAL && mode != ExposureMode.SHUTTER) return refuse()
                 shutter = v
+            }
+            Nikon.PROP_NIKON_SHUTTER -> {
+                if (mode != ExposureMode.MANUAL && mode != ExposureMode.SHUTTER) return refuse()
+                nikonShutterValue = v
             }
             Nikon.PROP_EXPOSURE_INDEX -> {
                 if (!ExposureMode.isPsam(mode)) return refuse()
@@ -283,6 +297,9 @@ public class FakeCamera : Transport, EventSource {
             listOf(350, 400, 450, 500, 560, 630, 710, 800, 900, 1000, 1100, 1300, 1400, 1600, 1800, 2000, 2200)
         public val SHUTTERS: List<Long> =
             listOf(5, 10, 20, 40, 80, 167, 333, 667, 1250, 2500, 5000, 10000, 20000, 40000, 80000, 150000, 300000, Nikon.SHUTTER_BULB)
+        /** A few 0xD100 values as a D70 reports them: 1/8000, 1/6400, 1/250, 30", Bulb. */
+        public val NIKON_SHUTTERS: List<Long> =
+            listOf((1L shl 16) or 8000, (1L shl 16) or 6400, (1L shl 16) or 250, (30L shl 16) or 1, Nikon.SHUTTER_BULB)
         public val ISOS: List<Long> = listOf(200, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600)
         public val MODES: List<Long> =
             listOf(ExposureMode.MANUAL, ExposureMode.PROGRAM, ExposureMode.APERTURE, ExposureMode.SHUTTER, 0x8010)

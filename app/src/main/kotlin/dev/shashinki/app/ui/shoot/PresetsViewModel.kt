@@ -79,7 +79,7 @@ class PresetsViewModel @Inject constructor(
         combine(store.presets, repository.state, controller.progress, fields) { saved, camera, progress, f ->
             val exposure = (camera as? CameraState.Connected)?.exposure
             val interval = f?.let(::validInterval)
-            val typed = f?.let { parseDurationInput(it.every) to it.count.trim().toIntOrNull() }
+            val typed = f?.let { parseClockDigits(it.every) to it.count.trim().toIntOrNull() }
             fun row(p: Preset) = PresetRow(
                 p,
                 PresetResolver.resolve(p, exposure),

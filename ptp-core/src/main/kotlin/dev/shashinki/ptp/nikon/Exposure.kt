@@ -4,6 +4,7 @@ import dev.shashinki.ptp.PropDesc
 import dev.shashinki.ptp.PropForm
 import java.math.BigDecimal
 import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.log2
 import kotlin.math.roundToLong
@@ -81,8 +82,11 @@ public data class Setting(
     /** The raw current value (0 if unsupported). */
     val value: Long get() = desc?.current ?: 0
 
-    /** The current value as the camera displays it, or `—`. */
-    val text: String get() = desc?.let { ExposureFormat.format(code, it.current) } ?: "—"
+    /**
+     * The current value as read, or `—`. A reading that could be two speeds shows both
+     * (`1/8000|6400`, see [ExposureFormat.formatReading]).
+     */
+    val text: String get() = desc?.let { ExposureFormat.formatReading(code, it.current) } ?: "—"
 
     /**
      * Allowed raw values, sorted by magnitude: aperture wide → narrow, shutter fast → slow
@@ -204,12 +208,16 @@ public object ExposureFormat {
     }
 
     /**
-     * Snaps an exposure time to the nearest nominal speed within half a stop.
-     * 0x500D counts in 1/10000 s, so the D70 reports 1/8000 as 1 and 1/3200 as 3; this restores
-     * the speed the camera displays.
+     * Restores the nominal speed for a 0x500D value. 0x500D counts in 1/10000 s and the D70 drops
+     * the fraction, so fast speeds can share a value: 1/8000 and 1/6400 both arrive as 1, 1/5000 and
+     * 1/4000 as 2. Written back, the D70 sets the *slower* speed of the pair (✅ D70 hardware), so a
+     * value that some nominal speeds truncate to is labelled as the slowest of them. Other values
+     * (e.g. 3333 for 0.3") snap to the nearest nominal speed within half a stop.
      */
     internal fun nominalSeconds(s: Double): Double {
         if (s <= 0) return s
+        val truncating = truncatingTo(s)
+        if (truncating.isNotEmpty()) return truncating.max()
         var best = s
         var bestD = 0.5
         for (n in nominalShutter) {
@@ -220,6 +228,24 @@ public object ExposureFormat {
             }
         }
         return best
+    }
+
+    /** The nominal speeds whose 0x500D value is [s] after truncation, slowest first. */
+    private fun truncatingTo(s: Double): List<Double> {
+        val units = (s * 10000).roundToLong()
+        return nominalShutter.filter { floor(it * 10000 + 1e-9).toLong() == units }.sortedDescending()
+    }
+
+    /**
+     * Renders a value read from the camera. Like [format], except that a 0x500D value two speeds
+     * share shows both, fastest first: the D70 reports 1 at 1/8000 and at 1/6400 alike (✅ D70
+     * hardware), so `1/8000|6400`, and `1/5000|4000` for 2. [format] gives the speed a write sets.
+     */
+    public fun formatReading(code: Int, v: Long): String {
+        if (code != Nikon.PROP_EXPOSURE_TIME || v == Nikon.SHUTTER_BULB || v <= 0) return format(code, v)
+        val speeds = truncatingTo(v / 10000.0)
+        if (speeds.size < 2) return format(code, v)
+        return speeds.reversed().joinToString("|") { formatSeconds(it) }.replace("|1/", "|")
     }
 
     /** Renders a raw value: `f/5.6`, `1/250`, `2.5"`, `Bulb`, `ISO 400`, `80%`. */

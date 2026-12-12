@@ -53,8 +53,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -65,7 +68,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -258,6 +265,7 @@ fun BigField(
     keyboardType: KeyboardType = KeyboardType.Number,
     textStyle: TextStyle = Shashinki.type.xl,
     onDone: (() -> Unit)? = null,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
 ) {
     val c = Shashinki.colors
     val source = remember { MutableInteractionSource() }
@@ -265,6 +273,7 @@ fun BigField(
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
+        visualTransformation = visualTransformation,
         enabled = enabled,
         singleLine = true,
         interactionSource = source,
@@ -288,6 +297,63 @@ fun BigField(
                 contentAlignment = Alignment.Center,
             ) { inner() }
         },
+    )
+}
+
+/**
+ * Shows up to four digits as `MM:SS`, filled from the right like a microwave keypad:
+ * `30` reads `00:30`, `1500` reads `15:00`. The text itself stays digits only.
+ */
+object ClockMask : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val digits = text.text
+        val n = digits.length.coerceAtMost(4)
+        val p = digits.takeLast(4).padStart(4, '0')
+        // Digit slot 0..3 sits at display position 0, 1, 3, 4 (the colon is at 2).
+        fun pos(slot: Int) = if (slot < 2) slot else slot + 1
+        val mapping = object : OffsetMapping {
+            override fun originalToTransformed(offset: Int): Int =
+                if (offset >= n) 5 else pos(4 - n + offset.coerceAtLeast(0))
+
+            override fun transformedToOriginal(offset: Int): Int {
+                val slot = if (offset <= 2) offset else offset - 1
+                return (slot - (4 - n)).coerceIn(0, n)
+            }
+        }
+        return TransformedText(AnnotatedString(p.take(2) + ":" + p.takeLast(2)), mapping)
+    }
+}
+
+/**
+ * A minutes:seconds field: digits only, shown through [ClockMask]. [onValueChange] gets the digits
+ * (at most four); the number keypad opens. When the field loses focus or Done is pressed, the
+ * digits are rewritten with [normalize] (e.g. seconds past 59 carried into minutes), not while
+ * typing, so a digit typed next isn't shifted into an already-converted value.
+ */
+@Composable
+fun ClockField(
+    digits: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    error: Boolean = false,
+    textStyle: TextStyle = Shashinki.type.xl,
+    onDone: (() -> Unit)? = null,
+    normalize: (String) -> String = { it },
+) {
+    var wasFocused by remember { mutableStateOf(false) }
+    val tidy = { normalize(digits).let { if (it != digits) onValueChange(it) } }
+    BigField(
+        digits,
+        { onValueChange(it.filter { ch -> ch in '0'..'9' }.take(4)) },
+        modifier.onFocusChanged { f ->
+            if (wasFocused && !f.isFocused) tidy()
+            wasFocused = f.isFocused
+        },
+        error = error,
+        keyboardType = KeyboardType.NumberPassword,
+        textStyle = textStyle,
+        onDone = onDone?.let { done -> { tidy(); done() } },
+        visualTransformation = ClockMask,
     )
 }
 

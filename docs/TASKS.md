@@ -104,6 +104,22 @@ Applies the presets part of the UX prototype.
 - [ ] Manual: check GetStorageInfo's FreeSpaceInImages on a real D70, then mark it ✅ in `docs/PROTOCOL.md`
 - Verified on the Pixel 6a emulator with the demo camera: portrait and landscape, backlight, 412 → 411 after a shot, `INT 001/010` during a run
 
+## Interval time fields
+
+- [x] T1 Interval and start delay take digits only, shown as `MM:SS` and filled from the right (`30` → 00:30, `1500` → 15:00, at most 99:59)
+- [x] T3 Seconds past 59 carry into minutes: `1580` counts as 16:20 at once and the field shows 16:20 when it loses focus or on Done/Start (not while typing, so the next digit isn't shifted)
+- [x] T2 Plans saved in the old free-text form (`130` = 130 s, `2.5`, `1:30`) are converted once, under new settings keys
+- Verified on the Pixel 6a emulator: typing `1500` and `30`, a fifth digit ignored, total time updates
+
+## Hardware fixes
+
+- [x] H1 D70 shutter labels: raw 1 and 2 are labelled 1/6400 and 1/4000, the speeds the D70 actually sets (it can't be set to 1/8000 or 1/5000 through 0x500D). Found on a real D70; recorded in `docs/PROTOCOL.md` §5
+- [x] H2 Settings → Camera details: model, firmware, advertised shutter properties and every raw shutter value with its label, with Copy (to check where the D70 puts 1/8000)
+- [x] H3 Show an ambiguous shutter reading as both speeds (`1/8000|6400`; the LCD alternates); lists and presets keep the speed a write sets
+- [x] Manual: Camera details read on the D70: 0x500D has 53 speeds + Bulb, 0xD100 all 55 + Bulb (recorded in `docs/PROTOCOL.md` §5)
+- [x] H4 Prefer 0xD100 for shutter when offered (D38); FakeCamera `nikonShutter` covers it
+- [ ] Manual: on the D70, set 1/8000, 1/6400, 1/5000 and 1/4000 from the app and check the body shows each
+
 ## Outstanding
 
 - Run the full hardware checklist (plan §10.3) on a D70, then mark the verified facts in `docs/PROTOCOL.md`.

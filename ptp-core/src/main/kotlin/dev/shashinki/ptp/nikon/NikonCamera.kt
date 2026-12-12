@@ -123,11 +123,15 @@ public class NikonCamera private constructor(
 
     // ---- Exposure -------------------------------------------------------------------------
 
-    /** The property used for [kind] on this body, or 0 if none. */
+    /**
+     * The property used for [kind] on this body, or 0 if none. Shutter prefers Nikon's 0xD100
+     * (exact num/den) over 0x500D, whose 1/10000 s units can't tell 1/8000 from 1/6400 or 1/5000
+     * from 1/4000; the D70 offers both, with all 55 speeds on 0xD100 (✅ D70 fw V2.00).
+     */
     public fun propFor(kind: Kind): Int = when (kind) {
         Kind.APERTURE -> Nikon.PROP_F_NUMBER.takeIf(info::supportsProp)
-        Kind.SHUTTER -> Nikon.PROP_EXPOSURE_TIME.takeIf(info::supportsProp)
-            ?: Nikon.PROP_NIKON_SHUTTER.takeIf(info::supportsProp)
+        Kind.SHUTTER -> Nikon.PROP_NIKON_SHUTTER.takeIf(info::supportsProp)
+            ?: Nikon.PROP_EXPOSURE_TIME.takeIf(info::supportsProp)
         Kind.ISO -> Nikon.PROP_EXPOSURE_INDEX.takeIf(info::supportsProp)
     } ?: 0
 

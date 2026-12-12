@@ -123,8 +123,8 @@ capture confirmed through split interrupt packets. `AndroidUsbIo`, permission an
 | `data/CameraState.kt`, `data/CameraRepository.kt` | Connection state machine and the single owner of `NikonCamera` |
 | `ui/AppRoot.kt` | State-driven screen choice, snackbar wiring |
 | `ui/connect/*` | `ConnectScreen` + `ConnectViewModel` |
-| `ui/shoot/*` | `ShootScreen` (header, Control / Interval / Log tabs, bottom bar or side rail), `ControlTab` (rows, picker sheet, locks, hint, shutter), `IntervalTab` (setup, countdown, stop confirmation, summary), `LogTab`, `ShootViewModel`, `IntervalViewModel`, `DurationText` (`10`, `2.5`, `m:ss` parsing) |
-| `ui/components/*` | The design's building blocks: `AppBar`, `InstrumentButton`, `StepButton`, `BigField`, `TextInput`, `CheckRow`, `Sheet`, `Toast`, `Meta`, `Rule`, `Summary` |
+| `ui/shoot/*` | `ShootScreen` (header, Control / Interval / Log tabs, bottom bar or side rail), `ControlTab` (rows, picker sheet, locks, hint, shutter), `IntervalTab` (setup, countdown, stop confirmation, summary), `LogTab`, `ShootViewModel`, `IntervalViewModel`, `DurationText` (MM:SS field digits filled from the right, `m:ss` display, conversion of plans saved in the old free-text form) |
+| `ui/components/*` | The design's building blocks: `AppBar`, `InstrumentButton`, `StepButton`, `BigField`, `ClockField` (digits shown through the `ClockMask` MM:SS transformation), `TextInput`, `CheckRow`, `Sheet`, `Toast`, `Meta`, `Rule`, `Summary` |
 | `data/ShotJournal.kt` | In-memory list of this session's shots (single and interval), newest first, for the Log tab (D32) |
 | `data/IntervalController.kt` | Runs plans, publishes `IntervalProgress`, stops on disconnect |
 | `service/IntervalService.kt`, `service/IntervalNotifications.kt` | Foreground service, wake lock, notifications with Stop |
@@ -138,7 +138,7 @@ capture confirmed through split interrupt packets. `AndroidUsbIo`, permission an
 | `ui/shoot/PresetsSheet.kt`, `ui/shoot/PresetsViewModel.kt` | Presets sheet (save form, saved and built-in lists, in-place delete confirm) |
 | `res/mipmap-anydpi/ic_launcher*.xml`, `res/drawable/ic_launcher_*.xml` | Adaptive icon (lens aperture on amber) with a themed monochrome layer |
 
-Tests (77): repository, controller, journal and ViewModel tests on the JVM with `FakeCameraLink` (real `NikonCamera` + `FakeCamera`,
+Tests (81): repository, controller, journal and ViewModel tests on the JVM with `FakeCameraLink` (real `NikonCamera` + `FakeCamera`,
 real time), error-mapping and duration-parsing tests, Robolectric Compose tests of the stateless screens, and a Hilt +
 Robolectric test of `IntervalService` (foreground start, wake lock held then released, Stop action, destroy),
 plus settings persistence, the tab bar / side rail breakpoint and the stop and eject confirmations, and presets
@@ -409,6 +409,7 @@ It implements `Transport` + `EventSource` and emulates a D70 at the container le
 | D35 | Saved presets as one JSON string (`org.json`) in their own Preferences DataStore; IDs from `UUID` | A short list that is always read whole; no new dependency or serialization plugin | Proto DataStore; Room; `kotlinx.serialization` |
 | D36 | Presets can't be applied during an interval run; saving and deleting still work | As in the prototype: the interval fields are read-only during a run, and one tap shouldn't change the exposure mid-run (± stays allowed, as before) | Applying only the exposure part during a run |
 | D37 | Header LCD replaces the status line (live dot, `REC`, battery); frames left come from standard GetStorageIDs/GetStorageInfo (FreeSpaceInImages), read on connect, after each shot and on re-read, and treated as a readout only (errors keep the last value) | The prototype's design; frames left is what a photographer checks on the body's own LCD, and the ops are standard PTP (rule 8) | Leaving card space out (the earlier redesign choice); counting shots this session instead |
+| D38 | Shutter uses Nikon 0xD100 (num/den) when the body offers it, and 0x500D otherwise; a 0x500D reading two speeds share is shown as both (`1/8000\|6400`) | 0x500D counts in 1/10000 s, so the D70 reports 1 at 1/8000 and 1/6400 and writes resolve to the slower speed; the D70 also offers 0xD100 with all 55 speeds exact (✅ raw dump). This reverses the plan's order (0x500D first) | Keeping 0x500D first and labelling shared values as the slower speed |
 
 Add new decisions at the end. Don't rewrite old ones; mark them "superseded by D*n*".
 

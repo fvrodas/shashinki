@@ -1,6 +1,7 @@
 package dev.shashinki.app.data
 
 import dev.shashinki.ptp.nikon.Exposure
+import dev.shashinki.ptp.nikon.ExposureFormat
 import dev.shashinki.ptp.nikon.ExposureException
 import dev.shashinki.ptp.nikon.Kind
 import kotlin.time.Duration
@@ -46,9 +47,12 @@ object PresetResolver {
         return iv.every == every && iv.count == count
     }
 
-    /** Captures the camera's supported settings as preset text. */
+    /**
+     * Captures the camera's supported settings as preset text: the value applying it would write
+     * (an ambiguous D70 reading such as `1/8000|6400` is saved as `1/6400`, what a write sets).
+     */
     fun capture(exposure: Exposure): PresetExposure {
-        fun text(kind: Kind) = exposure[kind].takeIf { it.supported }?.text
+        fun text(kind: Kind) = exposure[kind].takeIf { it.supported }?.let { ExposureFormat.format(it.code, it.value) }
         return PresetExposure(text(Kind.APERTURE), text(Kind.SHUTTER), text(Kind.ISO))
     }
 

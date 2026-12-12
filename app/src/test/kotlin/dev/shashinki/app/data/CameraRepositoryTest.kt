@@ -181,4 +181,17 @@ class CameraRepositoryTest {
         repo.refreshExposure()
         withTimeout(5_000) { repo.state.first { it is CameraState.Connected && it.framesLeft == null } }
     }
+
+    @Test
+    fun `camera details list the raw shutter values with their labels`() = runBlocking<Unit> {
+        link.plug()
+        val repo = repository()
+        repo.awaitExposure()
+        val report = repo.cameraDetails()!!
+        assertTrue("Shutter property in use: 0x500D" in report, report)
+        assertTrue("0x500D: type 0x0006, writable, current 40 (1/250)" in report, report)
+        assertTrue("  enum of ${FakeCamera.SHUTTERS.size}, in camera order:" in report, report)
+        assertTrue("  40 -> 1/250" in report, report)
+        assertTrue("0xD100: not advertised" in report, report)
+    }
 }
