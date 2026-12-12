@@ -1,6 +1,6 @@
 # PTP protocol reference
 
-Copied from `ANDROID_PORT_PLAN.md` §6 (source: `nikoncurve` v1.1.0, verified on a Nikon D70, fw V2.00).
+Started from `ANDROID_PORT_PLAN.md` §6 (verified on a Nikon D70, fw V2.00).
 Facts marked ✅ were verified on hardware. When you verify a new fact, mark it here with the model and firmware.
 
 All multi-byte values are **little-endian**.
@@ -103,7 +103,7 @@ Mode values (0x500E): 1 M, 2 P, 3 A, 4 S, then 0x8010 Auto, 0x8011 Portrait, 0x8
 ## 5. D70 behaviour (verified ✅)
 - **Allowed values come from the camera.** Use the PropDesc **enum** lists; never hard-code them. Aperture follows the lens: the test lens gave f/3.8 … f/25. ISO is 200 … 1600 in 1/3 steps. Shutter: 0x500D lists 53 values plus Bulb (1 and 2 stand for two speeds each); 0xD100 lists all 55 speeds, 1/8000 … 30", plus Bulb (✅ D70 fw V2.00, raw dump).
 - **Shutter truncation.** Because 0x500D counts in 1/10000 s, fast speeds arrive truncated: 1/8000 and 1/6400 → 1, 1/5000 and 1/4000 → 2, 1/3200 → 3, 1/2500 → 4, 1/1600 → 6, 1/320 → 31, 1/160 → 62.
-  - **Shared values resolve to the slower speed** (✅ D70 fw V2.00, checked on hardware): writing 1 sets 1/6400 and writing 2 sets 1/4000, so 1/8000 and 1/5000 can't be set through 0x500D. Reading 1 or 2 is ambiguous: the body reports 1 at both 1/8000 and 1/6400 (✅ D70 fw V2.00). Label a shared value as the slower speed in value lists (what a write gives), but show a reading as both speeds (`1/8000|6400`, `1/5000|4000`). This corrects the earlier reading (1 → 1/8000, 2 → 1/5000) taken from the plan and the Go tool (`shoot_test.go`), which never wrote those values back.
+  - **Shared values resolve to the slower speed** (✅ D70 fw V2.00, checked on hardware): writing 1 sets 1/6400 and writing 2 sets 1/4000, so 1/8000 and 1/5000 can't be set through 0x500D. Reading 1 or 2 is ambiguous: the body reports 1 at both 1/8000 and 1/6400 (✅ D70 fw V2.00). Label a shared value as the slower speed in value lists (what a write gives), but show a reading as both speeds (`1/8000|6400`, `1/5000|4000`). This corrects the earlier reading (1 → 1/8000, 2 → 1/5000) taken from the plan, which never wrote those values back.
   - **Use 0xD100 instead.** The D70 also offers 0xD100, with exact values for every speed (1/8000 = 1<<16|8000, 1/6400 = 1<<16|6400), so the app prefers it. The 0x500D rules here remain the fallback for bodies without 0xD100. Writing 0xD100 on the D70 is still to be checked on hardware.
   - Otherwise snap a value to the nearest **nominal 1/3-stop speed** when it's within half a stop (log2 distance < 0.5).
   - Seconds side: 30, 25, 20, 15, 13, 10, 8, 6, 5, 4, 3, 2.5, 2, 1.6, 1.3, 1, 0.8, 0.6, 0.5, 0.4, 0.3.

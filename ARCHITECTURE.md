@@ -371,7 +371,7 @@ It implements `Transport` + `EventSource` and emulates a D70 at the container le
 
 | # | Decision | Reason | Alternatives rejected |
 |---|---|---|---|
-| D1 | Rewrite in Kotlin (plan option A) | Small code base; native coroutines/Flow; easy JVM tests; no NDK | gomobile bind (native size, JNI per packet, type limits); Go + libusb (cgo, NDK) |
+| D1 | Pure Kotlin (plan option A) | Small code base; native coroutines/Flow; easy JVM tests; no NDK | Native PTP core over libusb (NDK, JNI per packet, custom libusb build) |
 | D2 | Pure-Kotlin `ptp-core` module | JVM tests; KMP later is mechanical | Single Android module |
 | D3 | Raw USB host API, not `MtpDevice` | `MtpDevice` can't set props, capture or send vendor ops | — |
 | D4 | Blocking `Transport`, suspending `Session` | Matches `bulkTransfer`; one IO thread keeps ordering simple | Suspend transport |
@@ -383,7 +383,7 @@ It implements `Transport` + `EventSource` and emulates a D70 at the container le
 | D10 | Package root `dev.shashinki` | Neutral, matches the repo name | Plan placeholder `dev.<you>.nikonptp` — change before publishing if you want an owned domain |
 | D11 | Graceful stop through `IntervalStopper`; collector cancellation is a hard stop | The plan wants a `Finished(cancelled)` summary, but a cancelled flow can't emit. The stopper also lets an in-flight shot finish and count | Cancellation only (no summary); `withContext(NonCancellable)` emit (violates flow invariants) |
 | D12 | Event pump feeds a bounded `Channel` (for capture) and a `SharedFlow` (for observers) | A `SharedFlow` with no collector drops events, so capture couldn't drain them | `SharedFlow` alone (plan §7.3 wording) |
-| D13 | Typed `Lock`, `PlanProblem`, `Unconfirmed` instead of strings | AGENTS rule 4; the app localizes them | Strings as in the Go code and plan §4 |
+| D13 | Typed `Lock`, `PlanProblem`, `Unconfirmed` instead of strings | AGENTS rule 4; the app localizes them | Strings as in plan §4 |
 | D14 | API differences from plan §4: `setExposure` returns the read-back value; `close()` is `suspend` (sends CloseSession), so `NikonCamera` isn't `Closeable`; `Transport` extends `AutoCloseable`; `runInterval` takes an `IntervalStopper` | Plan §7.1 asks for a re-read after set; closing needs a transaction | Blocking `close()` with `runBlocking` |
 | D15 | `ptp-core` uses `explicitApi()` and JDK 17 toolchain | Public library: every public declaration is deliberate | — |
 | D17 | `UsbIo` seam between `UsbPtpTransport` and the Android USB API | Framing (chunks, ZLPs, reassembly, split events) is the risky part and is now tested on the JVM, without Robolectric | Robolectric shadows for `UsbDeviceConnection` (incomplete); testing only on hardware |
@@ -399,7 +399,7 @@ It implements `Transport` + `EventSource` and emulates a D70 at the container le
 | D27 | Settings as a dialog, not a screen (now a sheet, D33) | Two switches don't justify navigation (keeps D20) | A Settings destination with Navigation Compose |
 | D28 | Lint ignores test sources | Lint intermittently crashes analysing the Kotlin tests (internal lint bug); production code stays covered with `abortOnError` | Disabling lint in parallel builds |
 | D29 | Release signing from an untracked `keystore.properties`; unsigned otherwise | No secrets in git (AGENTS rule 9) | Environment variables only |
-| D16 | `FakeCamera` emulates exposure and capture only (no tone-curve ops) and also refuses ISO changes in scene modes | Curves are out of scope for v1; matches the plan's lock table | Porting the Go fake's curve emulation now |
+| D16 | `FakeCamera` emulates exposure and capture only (no tone-curve ops) and also refuses ISO changes in scene modes | Curves are out of scope for v1; matches the plan's lock table | Emulating the curve ops now |
 
 | D30 | Dark-only "instrument" theme with Departure Mono, replacing Material dynamic colour | The redesign prototype; one consistent look in the field and at night; the pixel font suits the exposure readouts | Keeping dynamic colour with a custom font only |
 | D31 | Control / Interval / Log tabs in local saveable state (supersedes D26's two panes; keeps D20) | The prototype's structure; tabs are views of one connected camera, so no back stack is needed | Navigation Compose destinations |
@@ -417,7 +417,7 @@ Add new decisions at the end. Don't rewrite old ones; mark them "superseded by D
 
 ## 9. Extension points (not in v1)
 
-- **Tone curves:** a new `ptp-curves` module on top of `ptp-core`'s `Session`: header codec, LUT generator, `.ntc` parser and the 0x90C5/0x90C6 transfer. Reference: `../NikonToneCurveTransferTool/docs/PROTOCOL.md`, `LUT_MATH.md`, `NTC_FORMAT.md` and `internal/curve/`. Nothing in v1 should block it: `Session` must support data-out phases of 0x844 bytes and arbitrary vendor op codes.
+- **Tone curves:** a new `ptp-curves` module on top of `ptp-core`'s `Session`: header codec, LUT generator, `.ntc` parser and the 0x90C5/0x90C6 transfer. Document the curve header, LUT and `.ntc` formats in `docs/PROTOCOL.md` first. Nothing in v1 should block it: `Session` must support data-out phases of 0x844 bytes and arbitrary vendor op codes.
 - **Preview download:** GetObject 0x1009 / GetThumb 0x100A using the `ObjectAdded` handle already recorded in `CaptureResult`.
 - **Exposure ramping:** a policy between shots in the intervalometer. It can call `setExposure` because the session is shared.
 - **Desktop target:** move `ptp-core` to KMP `commonMain` and add a usb4java `Transport`.
