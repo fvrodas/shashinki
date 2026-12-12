@@ -14,7 +14,11 @@ v1 scope:
 - **remote capture**. Photos stay on the camera's card; nothing is downloaded;
 - an **intervalometer**: N shots, one every T, after an optional delay, with a fixed schedule and no drift.
 
-Out of scope for v1: tone-curve upload, image download, live view, Bulb exposures, non-Nikon cameras.
+Added after v1: a **Develop** tab that reads photos from the card (read-only), applies `.cube` LUTs and exports JPEGs to
+the gallery. Plan and milestones: [`docs/DEVELOP_PLAN.md`](docs/DEVELOP_PLAN.md). Photo data stays in memory (D44).
+
+Out of scope: tone-curve upload, live view, Bulb exposures, non-Nikon cameras, RAW (NEF) development, deleting or
+writing objects on the card.
 Don't add these without being asked. Leave room for them (see `ARCHITECTURE.md` §9).
 
 The reference camera is a **Nikon D70 (fw V2.00, PID 0x0406)**. Every protocol fact marked ✅ in the plan was verified on it.
@@ -32,6 +36,7 @@ Update this section when a milestone lands. The task list per milestone is in [`
 - **M5 polish: done** (merged into `main`). Two-pane layout, settings, app icon, release signing, README.
 - **Redesign** (branch `redesign`): dark instrument theme with Departure Mono, Control / Interval / Log tabs, session log. See `docs/TASKS.md`.
 - **Presets** (branch `ft/presets`): save, apply and delete exposure/interval presets; built-ins shown only if the camera supports them; camera-style header LCD with frames left (GetStorageInfo). See `docs/TASKS.md`.
+- **Develop** (branch `ft/develop`): see `docs/DEVELOP_PLAN.md`. M1 (`ptp-core` card objects) done.
 - Outstanding: the hardware checklist (plan §10.3) on a real D70.
 
 ## Sources of truth

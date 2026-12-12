@@ -20,13 +20,17 @@ import java.util.concurrent.TimeUnit
 
 /**
  * An in-memory D70 at the container level: exposure properties with mode-dial rules, capture
- * with ObjectAdded/CaptureComplete events, CheckEvent, DeviceReady and DeviceBusy.
+ * with ObjectAdded/CaptureComplete events, CheckEvent, DeviceReady and DeviceBusy, and a
+ * read-only [card] (GetObjectHandles, GetObjectInfo, GetThumb, GetObject, GetPartialObject).
  *
  * Used as the test fixture and for the app's demo mode. Every container goes through its wire
  * encoding, so the codecs are exercised too. Settings are public so tests can change the
  * camera's state (e.g. turn the mode dial) between calls.
  */
-public class FakeCamera : Transport, EventSource {
+public class FakeCamera(
+    /** The memory card; captures add files to it. */
+    public val card: FakeCard = FakeCard(),
+) : Transport, EventSource {
     /** USB product ID to open it with (the D70's). */
     public val pid: Int = 0x0406
 
@@ -81,6 +85,17 @@ public class FakeCamera : Transport, EventSource {
     @Volatile public var closed: Boolean = false
         private set
 
+    private val opCounts = HashMap<Int, Int>()
+
+    /** How many times operation [op] was received, so tests can check what a cache saved. */
+    @Synchronized
+    public fun count(op: Int): Int = opCounts[op] ?: 0
+
+    /** Operations received so far, in order. */
+    @get:Synchronized
+    public val opLog: List<Int> get() = log.toList()
+    private val log = mutableListOf<Int>()
+
     private val interruptQueue = LinkedBlockingQueue<Container>(64)
     private val checkQueue = mutableListOf<Container>()
     private val outQueue = ArrayDeque<Container>()
@@ -123,6 +138,8 @@ public class FakeCamera : Transport, EventSource {
             return
         }
         val p = c.params
+        opCounts[c.code] = (opCounts[c.code] ?: 0) + 1
+        log += c.code
         when (c.code) {
             Ptp.OC_OPEN_SESSION, Ptp.OC_CLOSE_SESSION -> respond(c, Ptp.RC_OK)
             Ptp.OC_GET_DEVICE_INFO -> respond(c, Ptp.RC_OK, info().encode())
@@ -141,8 +158,9 @@ public class FakeCamera : Transport, EventSource {
                 if (fail != null) return respond(c, fail)
                 shots++
                 if (freeImages in 1 until StorageInfo.UNKNOWN_IMAGES) freeImages--
+                val handle = card.add(0x10000L + shots, card.shotFactory(card.fileCount + 1))
                 respond(c, Ptp.RC_OK)
-                emit(Ptp.EC_OBJECT_ADDED, 0x10000L + shots)
+                emit(Ptp.EC_OBJECT_ADDED, handle)
                 emit(Ptp.EC_CAPTURE_COMPLETE, c.txId.toUInt().toLong())
             }
             Ptp.OC_GET_STORAGE_IDS -> {
@@ -155,6 +173,38 @@ public class FakeCamera : Transport, EventSource {
                 // Roughly 1.2 MB per D70 JPEG Fine frame on a 512 MB card.
                 val info = StorageInfo(0x0004, 0x0002, 0x0000, 512_000_000L, freeImages.coerceAtMost(400_000) * 1_200_000L, freeImages, "", "NIKON D70")
                 respond(c, Ptp.RC_OK, info.encode())
+            }
+            Ptp.OC_GET_OBJECT_HANDLES -> {
+                if (!card.objectOps) return respond(c, Ptp.RC_OPERATION_NOT_SUPPORTED)
+                if (!cardInserted) return respond(c, Ptp.RC_STORE_NOT_AVAILABLE)
+                val handles = card.handles(format = p.getOrElse(1) { 0L }.toInt())
+                respond(c, Ptp.RC_OK, DataWriter().apply { u32Array(handles) }.toByteArray())
+            }
+            Ptp.OC_GET_OBJECT_INFO -> {
+                if (!card.objectOps) return respond(c, Ptp.RC_OPERATION_NOT_SUPPORTED)
+                val info = objectFor(c) { card.info(it, STORAGE_ID) } ?: return
+                respond(c, Ptp.RC_OK, info.encode())
+            }
+            Ptp.OC_GET_THUMB -> {
+                if (!card.objectOps || !card.thumbnails) return respond(c, Ptp.RC_OPERATION_NOT_SUPPORTED)
+                val obj = objectFor(c) { card[it] } ?: return
+                val thumb = obj.thumb ?: return respond(c, Ptp.RC_NO_THUMBNAIL_PRESENT)
+                respond(c, Ptp.RC_OK, thumb)
+            }
+            Ptp.OC_GET_OBJECT -> {
+                if (!card.objectOps) return respond(c, Ptp.RC_OPERATION_NOT_SUPPORTED)
+                val obj = objectFor(c) { card[it] } ?: return
+                respond(c, Ptp.RC_OK, obj.data)
+            }
+            Ptp.OC_GET_PARTIAL_OBJECT -> {
+                if (!card.objectOps || !card.partialObjects) return respond(c, Ptp.RC_OPERATION_NOT_SUPPORTED)
+                val obj = objectFor(c) { card[it] } ?: return
+                val offset = p.getOrElse(1) { 0L }.coerceIn(0, obj.data.size.toLong()).toInt()
+                val max = p.getOrElse(2) { 0L }
+                val end = (offset + max).coerceAtMost(obj.data.size.toLong()).toInt()
+                val slice = obj.data.copyOfRange(offset, end)
+                // The response's first parameter is the number of bytes actually sent.
+                respond(c, Ptp.RC_OK, slice, slice.size.toLong())
             }
             Nikon.OC_DEVICE_READY ->
                 respond(c, if (deviceReady) Ptp.RC_OK else Ptp.RC_OPERATION_NOT_SUPPORTED)
@@ -206,6 +256,11 @@ public class FakeCamera : Transport, EventSource {
             )
             if (deviceReady) add(Nikon.OC_DEVICE_READY)
             if (storageOps) addAll(listOf(Ptp.OC_GET_STORAGE_IDS, Ptp.OC_GET_STORAGE_INFO))
+            if (card.objectOps) {
+                addAll(listOf(Ptp.OC_GET_OBJECT_HANDLES, Ptp.OC_GET_OBJECT_INFO, Ptp.OC_GET_OBJECT))
+                if (card.thumbnails) add(Ptp.OC_GET_THUMB)
+                if (card.partialObjects) add(Ptp.OC_GET_PARTIAL_OBJECT)
+            }
             if (eventsViaCheck && !noEvents) add(Nikon.OC_CHECK_EVENT)
         },
         events = listOf(Ptp.EC_OBJECT_ADDED, Ptp.EC_CAPTURE_COMPLETE, Ptp.EC_STORE_FULL),
@@ -280,9 +335,21 @@ public class FakeCamera : Transport, EventSource {
         if (eventsViaCheck) checkQueue += ev else interruptQueue.offer(ev)
     }
 
-    private fun respond(cmd: Container, code: Int, data: ByteArray? = null) {
+    /** The object named by the command's first parameter, or `null` after answering InvalidObjectHandle. */
+    private fun <T : Any> objectFor(cmd: Container, find: (Long) -> T?): T? {
+        if (!cardInserted) {
+            respond(cmd, Ptp.RC_STORE_NOT_AVAILABLE)
+            return null
+        }
+        val found = cmd.params.firstOrNull()?.let(find)
+        if (found == null) respond(cmd, Ptp.RC_INVALID_OBJECT_HANDLE)
+        return found
+    }
+
+    private fun respond(cmd: Container, code: Int, data: ByteArray? = null, vararg params: Long) {
         if (data != null) outQueue.addLast(Container(Ptp.TYPE_DATA, cmd.code, cmd.txId, data))
-        outQueue.addLast(Container(Ptp.TYPE_RESPONSE, code, cmd.txId))
+        val payload = DataWriter().apply { params.forEach(::u32) }.toByteArray()
+        outQueue.addLast(Container(Ptp.TYPE_RESPONSE, code, cmd.txId, payload))
     }
 
     public companion object {

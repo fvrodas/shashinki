@@ -126,8 +126,38 @@ public class Session(
     public suspend fun getStorageInfo(id: Long): StorageInfo =
         StorageInfo.parse(transaction(Ptp.OC_GET_STORAGE_INFO, longArrayOf(id), wantData = true).data!!)
 
+    /**
+     * Lists object handles. [storage] 0xFFFFFFFF means every storage, [format] 0 every format, and
+     * [parent] 0 every object regardless of folder (0xFFFFFFFF would mean the root only).
+     */
+    public suspend fun getObjectHandles(storage: Long = ALL_STORAGES, format: Int = 0, parent: Long = 0): List<Long> =
+        DataReader(
+            transaction(Ptp.OC_GET_OBJECT_HANDLES, longArrayOf(storage, format.toLong(), parent), wantData = true).data!!,
+        ).u32Array()
+
+    /** Fetches and parses an object's ObjectInfo. */
+    public suspend fun getObjectInfo(handle: Long): ObjectInfo =
+        ObjectInfo.parse(transaction(Ptp.OC_GET_OBJECT_INFO, longArrayOf(handle), wantData = true).data!!)
+
+    /** Fetches an object's thumbnail (usually a small JPEG). */
+    public suspend fun getThumb(handle: Long): ByteArray =
+        transaction(Ptp.OC_GET_THUMB, longArrayOf(handle), wantData = true).data!!
+
+    /** Fetches a whole object in one transaction. */
+    public suspend fun getObject(handle: Long): ByteArray =
+        transaction(Ptp.OC_GET_OBJECT, longArrayOf(handle), wantData = true).data!!
+
+    /** Fetches up to [maxBytes] of an object starting at [offset] (GetPartialObject 0x101B). */
+    public suspend fun getPartialObject(handle: Long, offset: Long, maxBytes: Long): ByteArray =
+        transaction(Ptp.OC_GET_PARTIAL_OBJECT, longArrayOf(handle, offset, maxBytes), wantData = true).data!!
+
     /** Writes a property's raw encoded value. */
     public suspend fun setDevicePropValue(code: Int, raw: ByteArray) {
         transaction(Ptp.OC_SET_DEVICE_PROP_VALUE, longArrayOf(code.toLong()), dataOut = raw)
+    }
+
+    public companion object {
+        /** The storage ID meaning "every storage" in object operations. */
+        public const val ALL_STORAGES: Long = 0xFFFFFFFFL
     }
 }

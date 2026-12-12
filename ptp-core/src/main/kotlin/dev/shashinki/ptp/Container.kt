@@ -20,10 +20,21 @@ public object Ptp {
     public const val OC_CLOSE_SESSION: Int = 0x1003
     public const val OC_GET_STORAGE_IDS: Int = 0x1004
     public const val OC_GET_STORAGE_INFO: Int = 0x1005
+    public const val OC_GET_OBJECT_HANDLES: Int = 0x1007
+    public const val OC_GET_OBJECT_INFO: Int = 0x1008
+    public const val OC_GET_OBJECT: Int = 0x1009
+    public const val OC_GET_THUMB: Int = 0x100A
     public const val OC_INITIATE_CAPTURE: Int = 0x100E
     public const val OC_GET_DEVICE_PROP_DESC: Int = 0x1014
     public const val OC_GET_DEVICE_PROP_VALUE: Int = 0x1015
     public const val OC_SET_DEVICE_PROP_VALUE: Int = 0x1016
+    public const val OC_GET_PARTIAL_OBJECT: Int = 0x101B
+
+    // Object format codes.
+    public const val OFC_UNDEFINED: Int = 0x3000
+    public const val OFC_ASSOCIATION: Int = 0x3001
+    public const val OFC_EXIF_JPEG: Int = 0x3801
+    public const val OFC_JFIF: Int = 0x3808
 
     // Events.
     public const val EC_OBJECT_ADDED: Int = 0x4002
@@ -38,11 +49,13 @@ public object Ptp {
     public const val RC_OPERATION_NOT_SUPPORTED: Int = 0x2005
     public const val RC_PARAMETER_NOT_SUPPORTED: Int = 0x2006
     public const val RC_INCOMPLETE_TRANSFER: Int = 0x2007
+    public const val RC_INVALID_OBJECT_HANDLE: Int = 0x2009
     public const val RC_DEVICE_PROP_NOT_SUPPORTED: Int = 0x200A
     public const val RC_STORE_FULL: Int = 0x200C
     public const val RC_OBJECT_WRITE_PROTECTED: Int = 0x200D
     public const val RC_STORE_READ_ONLY: Int = 0x200E
     public const val RC_ACCESS_DENIED: Int = 0x200F
+    public const val RC_NO_THUMBNAIL_PRESENT: Int = 0x2010
     public const val RC_STORE_NOT_AVAILABLE: Int = 0x2013
     public const val RC_CAPTURE_ALREADY_TERMINATED: Int = 0x2018
     public const val RC_DEVICE_BUSY: Int = 0x2019
@@ -57,11 +70,13 @@ public object Ptp {
         RC_OPERATION_NOT_SUPPORTED to "OperationNotSupported",
         RC_PARAMETER_NOT_SUPPORTED to "ParameterNotSupported",
         RC_INCOMPLETE_TRANSFER to "IncompleteTransfer",
+        RC_INVALID_OBJECT_HANDLE to "InvalidObjectHandle",
         RC_DEVICE_PROP_NOT_SUPPORTED to "DevicePropNotSupported",
         RC_STORE_FULL to "StoreFull",
         RC_OBJECT_WRITE_PROTECTED to "ObjectWriteProtected",
         RC_STORE_READ_ONLY to "StoreReadOnly",
         RC_ACCESS_DENIED to "AccessDenied",
+        RC_NO_THUMBNAIL_PRESENT to "NoThumbnailPresent",
         RC_STORE_NOT_AVAILABLE to "StoreNotAvailable",
         RC_CAPTURE_ALREADY_TERMINATED to "CaptureAlreadyTerminated",
         RC_DEVICE_BUSY to "DeviceBusy",

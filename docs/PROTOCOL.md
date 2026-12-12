@@ -64,6 +64,15 @@ offset 12 …    payload: up to 5 × u32 params (command/response/event) or the 
   - u64 MaxCapacity, u64 FreeSpaceInBytes
   - u32 FreeSpaceInImages (0xFFFFFFFF = not reported)
   - str StorageDescription, str VolumeLabel
+- **ObjectInfo** (op 0x1008, param = handle), in order (ISO 15740 §5.5.2; not yet checked on the D70):
+  - u32 StorageID, u16 ObjectFormat, u16 ProtectionStatus, u32 ObjectCompressedSize
+  - u16 ThumbFormat, u32 ThumbCompressedSize, u32 ThumbPixWidth, u32 ThumbPixHeight
+  - u32 ImagePixWidth, u32 ImagePixHeight, u32 ImageBitDepth
+  - u32 ParentObject, u16 AssociationType, u32 AssociationDesc, u32 SequenceNumber
+  - str Filename, str CaptureDate, str ModificationDate, str Keywords (parsed as optional: some bodies end early)
+- **PTP DateTime:** `YYYYMMDDThhmmss[.s]`, optionally followed by a zone (`Z`, `±hhmm`), which is ignored.
+- **Object handles** (op 0x1007, params storage, format, parent): a u32 array. Storage 0xFFFFFFFF = all storages,
+  format 0 = all formats, parent 0 = all objects (0xFFFFFFFF = root only). Folders are associations (format 0x3001).
 - Data types: 0x0001 INT8, 0x0002 UINT8, 0x0003 INT16, 0x0004 UINT16, 0x0005 INT32, 0x0006 UINT32. Only integers are needed here.
 - **Set a value:** op 0x1016 with param = prop code. The data phase is the raw value, sized by dataType.
 
@@ -74,6 +83,10 @@ offset 12 …    payload: up to 5 × u32 params (command/response/event) or the 
 | Op | 0x1001 | GetDeviceInfo | Supported ops and props |
 | Op | 0x1002 / 0x1003 | Open/CloseSession | |
 | Op | 0x1004 / 0x1005 | GetStorageIDs / GetStorageInfo | Frames left on the card (FreeSpaceInImages) for the LCD. Standard PTP; not yet checked on the D70 |
+| Op | 0x1007 / 0x1008 | GetObjectHandles / GetObjectInfo | Card listing for the Develop tab. Read-only. Not yet checked on the D70 |
+| Op | 0x1009 | GetObject (param handle) | Whole-object download (fallback). Not yet checked on the D70 |
+| Op | 0x100A | GetThumb (param handle) | Grid thumbnails (expected 160×120 JPEG). Not yet checked on the D70 |
+| Op | 0x101B | GetPartialObject (handle, offset, max) | Chunked download; response param 1 = bytes sent. Preferred when offered. Not yet checked on the D70 |
 | Op | 0x1014 / 0x1015 / 0x1016 | Get PropDesc / Get Value / Set Value | |
 | Op | **0x100E** | InitiateCapture (params 0, 0) | ✅ D70 capture |
 | Op | 0x90C0 | Nikon Capture (param 0xFFFFFFFF) | Fallback if 0x100E is not supported |
@@ -90,6 +103,8 @@ offset 12 …    payload: up to 5 × u32 params (command/response/event) or the 
 | Event | 0x400A | StoreFull | Fatal |
 | Event | 0x4006 | DevicePropChanged | Optional: refresh the UI |
 | Resp | 0x2001 | OK | |
+| Resp | 0x2009 | InvalidObjectHandle | The object is gone (deleted on the camera) |
+| Resp | 0x2010 | NoThumbnailPresent | GetThumb on an object without one; not an error |
 | Resp | 0x2019 | DeviceBusy | Retry once after 1 s |
 | Resp | 0x200C | StoreFull | Fatal |
 | Resp | 0x2013 | StoreNotAvailable | No card; fatal |
@@ -97,6 +112,9 @@ offset 12 …    payload: up to 5 × u32 params (command/response/event) or the 
 | Resp | 0x201E | SessionAlreadyOpen | Treat as OK |
 | Resp | 0xA002 | Nikon OutOfFocus | AF failed; **not** fatal |
 | Resp | 0xA004 | Nikon InvalidStatus | Camera state forbids the change (e.g. the mode dial) |
+
+Object formats: 0x3000 Undefined, 0x3001 Association (folder), 0x3801 EXIF/JPEG, 0x3808 JFIF. The D70 may report NEF
+as 0x3000 or a vendor code: classify by format **and** file extension (`.NEF`, `.NRW`). To be checked on the D70.
 
 Mode values (0x500E): 1 M, 2 P, 3 A, 4 S, then 0x8010 Auto, 0x8011 Portrait, 0x8012 Landscape, 0x8013 Close up, 0x8014 Sports, 0x8015 Night portrait, 0x8016 Auto (flash off), 0x8017 Child, 0x8018 Night landscape.
 

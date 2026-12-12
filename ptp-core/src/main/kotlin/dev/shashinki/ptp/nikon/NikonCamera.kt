@@ -5,8 +5,10 @@ import dev.shashinki.ptp.DataReader
 import dev.shashinki.ptp.DeviceInfo
 import dev.shashinki.ptp.EventSource
 import dev.shashinki.ptp.MonotonicClock
+import dev.shashinki.ptp.ObjectInfo
 import dev.shashinki.ptp.Ptp
 import dev.shashinki.ptp.PtpException
+import dev.shashinki.ptp.PtpProtocolException
 import dev.shashinki.ptp.PtpResponseException
 import dev.shashinki.ptp.Session
 import dev.shashinki.ptp.Transport
@@ -17,9 +19,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.flow
 import kotlin.concurrent.thread
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -61,7 +65,7 @@ public data class CaptureResult(
 )
 
 /**
- * An open PTP session to a Nikon body: exposure control and remote capture.
+ * An open PTP session to a Nikon body: exposure control, remote capture and read-only card access.
  *
  * Capabilities ([captureMethod], [completionMethod], the shutter property) are resolved once from
  * DeviceInfo at [open]. All transactions are serialized by the [Session], so exposure changes may
@@ -86,6 +90,11 @@ public class NikonCamera private constructor(
         val eventReadTimeout: Duration = 500.milliseconds,
         val clock: MonotonicClock = MonotonicClock.System,
         val ioDispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1),
+        /**
+         * Bytes per GetPartialObject in [download]. 512 KB is about half a second on a USB 1.1
+         * body, so a capture waits at most that long behind a download.
+         */
+        val downloadChunk: Int = 512 * 1024,
     )
 
     /** The entry in the model table, or `null` for an untested body. */
@@ -106,6 +115,17 @@ public class NikonCamera private constructor(
         info.supportsOp(Nikon.OC_DEVICE_READY) -> CompletionMethod.DEVICE_READY
         else -> CompletionMethod.FIXED_WAIT
     }
+
+    /** How [download] reads objects on this body. */
+    public val downloadMethod: DownloadMethod = when {
+        info.supportsOp(Ptp.OC_GET_PARTIAL_OBJECT) -> DownloadMethod.PARTIAL
+        info.supportsOp(Ptp.OC_GET_OBJECT) -> DownloadMethod.WHOLE
+        else -> DownloadMethod.NONE
+    }
+
+    /** Whether the body can list the card ([listObjects]). */
+    public val canListObjects: Boolean =
+        info.supportsOp(Ptp.OC_GET_OBJECT_HANDLES) && info.supportsOp(Ptp.OC_GET_OBJECT_INFO)
 
     private val hasCheckEvent = info.supportsOp(Nikon.OC_CHECK_EVENT)
     private val hasDeviceReady = info.supportsOp(Nikon.OC_DEVICE_READY)
@@ -212,6 +232,96 @@ public class NikonCamera private constructor(
             if (known.isEmpty()) null else known.sum()
         } catch (_: PtpResponseException) {
             null
+        }
+    }
+
+    // ---- Card -----------------------------------------------------------------------------
+
+    /**
+     * Lists the files on the card(s), newest first (by capture date, then handle). Folders are
+     * skipped, and so are objects deleted while listing. Read-only: nothing on the card changes.
+     *
+     * @throws CardException.NotSupported or [CardException.NoCard].
+     */
+    public suspend fun listObjects(): List<CardObject> {
+        if (!canListObjects) throw CardException.NotSupported()
+        if (info.supportsOp(Ptp.OC_GET_STORAGE_IDS)) {
+            // A storage ID whose low 16 bits are zero names an empty slot (ISO 15740 §5.5.2).
+            val inserted = cardCall(0) { session.getStorageIds() }.filter { it and 0xFFFF != 0L }
+            if (inserted.isEmpty()) throw CardException.NoCard()
+        }
+        val handles = cardCall(0) { session.getObjectHandles() }
+        val objects = handles.mapNotNull { handle ->
+            try {
+                CardObject(handle, objectInfo(handle))
+            } catch (_: CardException.ObjectGone) {
+                null
+            }
+        }
+        return objects
+            .filterNot { it.info.isAssociation }
+            .sortedWith(compareByDescending<CardObject> { it.info.captured }.thenByDescending { it.handle })
+    }
+
+    /** Fetches one object's ObjectInfo. @throws CardException.ObjectGone if it no longer exists. */
+    public suspend fun objectInfo(handle: Long): ObjectInfo = cardCall(handle) { session.getObjectInfo(handle) }
+
+    /**
+     * An object's thumbnail (on Nikon bodies a small JPEG), or `null` when the body sends none.
+     *
+     * @throws CardException.ObjectGone if the object no longer exists.
+     */
+    public suspend fun thumbnail(handle: Long): ByteArray? {
+        if (!info.supportsOp(Ptp.OC_GET_THUMB)) return null
+        return try {
+            cardCall(handle) { session.getThumb(handle) }.takeIf { it.isNotEmpty() }
+        } catch (e: PtpResponseException) {
+            if (e.code == Ptp.RC_NO_THUMBNAIL_PRESENT) null else throw e
+        }
+    }
+
+    /**
+     * Downloads an object of [size] bytes as a cold flow of chunks. With [DownloadMethod.PARTIAL]
+     * each chunk is its own transaction, so captures and exposure changes run between chunks and
+     * cancelling the collector stops after the chunk in flight, leaving the session usable.
+     * [DownloadMethod.WHOLE] emits one chunk.
+     *
+     * @throws CardException.NotSupported or [CardException.ObjectGone].
+     */
+    public fun download(handle: Long, size: Long): Flow<DownloadChunk> = flow {
+        when (downloadMethod) {
+            DownloadMethod.NONE -> throw CardException.NotSupported()
+            DownloadMethod.WHOLE -> {
+                val bytes = cardCall(handle) { session.getObject(handle) }
+                emit(DownloadChunk(0, bytes, bytes.size.toLong()))
+            }
+            DownloadMethod.PARTIAL -> {
+                if (size <= 0) {
+                    val bytes = cardCall(handle) { session.getObject(handle) }
+                    emit(DownloadChunk(0, bytes, bytes.size.toLong()))
+                    return@flow
+                }
+                var offset = 0L
+                while (offset < size) {
+                    val want = minOf(config.downloadChunk.toLong(), size - offset)
+                    val bytes = cardCall(handle) { session.getPartialObject(handle, offset, want) }
+                    if (bytes.isEmpty()) throw PtpProtocolException("empty chunk at $offset of $size")
+                    emit(DownloadChunk(offset, bytes, size))
+                    offset += bytes.size
+                }
+            }
+        }
+    }
+
+    /** Maps card-related response codes to [CardException]s. */
+    private suspend fun <T> cardCall(handle: Long, block: suspend () -> T): T = try {
+        block()
+    } catch (e: PtpResponseException) {
+        throw when (e.code) {
+            Ptp.RC_INVALID_OBJECT_HANDLE -> CardException.ObjectGone(handle, e)
+            Ptp.RC_STORE_NOT_AVAILABLE -> CardException.NoCard(e)
+            Ptp.RC_OPERATION_NOT_SUPPORTED -> CardException.NotSupported(e)
+            else -> e
         }
     }
 

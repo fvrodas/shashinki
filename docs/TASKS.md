@@ -120,6 +120,21 @@ Applies the presets part of the UX prototype.
 - [x] H4 Prefer 0xD100 for shutter when offered (D38); FakeCamera `nikonShutter` covers it
 - [ ] Manual: on the D70, set 1/8000, 1/6400, 1/5000 and 1/4000 from the app and check the body shows each
 
+## Develop (branch `ft/develop`)
+
+Implements `docs/DEVELOP_PLAN.md`; one commit per milestone. The task lists live in the plan.
+
+- [x] M1 `ptp-core` card objects: ObjectInfo, object operations, `listObjects` / `thumbnail` / `download`, `FakeCard`
+- [ ] M2 Transport check and Camera details card probe
+- [ ] M3 `PhotoLibrary` (in-memory)
+- [ ] M4 Develop tab and photo grid
+- [ ] M5a `develop-core`: `.cube` parser, LUT engine, film looks, JPEG metadata
+- [ ] M5b LUT library and import
+- [ ] M6 LUT picker
+- [ ] M7 Editor with the strength slider
+- [ ] M8 Export to the gallery
+- [ ] M9 Polish, docs, hardware run
+
 ## Outstanding
 
 - Run the full hardware checklist (plan §10.3) on a D70, then mark the verified facts in `docs/PROTOCOL.md`.

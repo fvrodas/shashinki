@@ -85,17 +85,19 @@ That keeps it testable with virtual time, and it can be reused for other capture
 |---|---|
 | `ptp/PtpException.kt` | `PtpException` base, `PtpTransportException`, `PtpTimeoutException`, `PtpProtocolException`, `PtpResponseException` |
 | `ptp/Container.kt` | `Ptp` codes object, `Container` codec (`encode`, `decode`, `declaredLength`, `command`) |
-| `ptp/Datasets.kt` | `DeviceInfo`, `PropDesc` + `PropForm`, `DataType`, `DataReader`/`DataWriter`, `encodeValue`/`decodeValue` |
+| `ptp/Datasets.kt` | `DeviceInfo`, `PropDesc` + `PropForm`, `StorageInfo`, `ObjectInfo`, `PtpDateTime`, `DataType`, `DataReader`/`DataWriter`, `encodeValue`/`decodeValue` |
 | `ptp/Transport.kt` | `Transport`, `EventSource`, `MonotonicClock` |
-| `ptp/Session.kt` | `Session` (txid, mutex, IO dispatcher, busy retry), `TransactionResult` |
+| `ptp/Session.kt` | `Session` (txid, mutex, IO dispatcher, busy retry), `TransactionResult`; storage and object operations (GetObjectHandles/Info, GetThumb, GetObject, GetPartialObject) |
 | `ptp/nikon/NikonCodes.kt` | `Nikon` vendor codes and exposure props, `ExposureMode`, `NikonModels` |
 | `ptp/nikon/NikonErrors.kt` | `ExposureException.*`, `CaptureException.*`, `TooManyFailuresException` |
 | `ptp/nikon/Exposure.kt` | `Kind`, `Lock`, `Setting` (values, step, match), `Exposure`, `ExposureFormat` |
-| `ptp/nikon/NikonCamera.kt` | `NikonCamera` (open, readExposure, setExposure, capture), `EventPump`, `CaptureResult`, capability enums |
+| `ptp/nikon/NikonCamera.kt` | `NikonCamera` (open, readExposure, setExposure, capture, listObjects, thumbnail, download), `EventPump`, `CaptureResult`, capability enums |
+| `ptp/nikon/Card.kt` | `DownloadMethod`, `ObjectKind`, `CardObject`, `DownloadChunk`, `CardException.*` |
 | `ptp/nikon/Intervalometer.kt` | `IntervalPlan`, `PlanProblem`, `IntervalEvent`, `IntervalSummary`, `IntervalStopper`, `runInterval`, `Intervalometer.isFatal` |
-| `ptp/nikon/fake/FakeCamera.kt` | Emulated D70 (`Transport` + `EventSource`) |
+| `ptp/nikon/fake/FakeCamera.kt` | Emulated D70 (`Transport` + `EventSource`), operation counts and log for tests |
+| `ptp/nikon/fake/FakeCard.kt` | `FakeCard` / `FakeObject`: the fake's card (a folder of files; captures add files from an injectable factory) |
 
-Tests (48, JVM) are in `ptp-core/src/test/kotlin/dev/shashinki/ptp/{CodecTest,SessionTest}.kt` and `…/nikon/{ExposureFormatTest,NikonCameraTest,IntervalometerTest}.kt`.
+Tests (JVM) are in `ptp-core/src/test/kotlin/dev/shashinki/ptp/{CodecTest,SessionTest,ObjectInfoTest}.kt` and `…/nikon/{ExposureFormatTest,NikonCameraTest,IntervalometerTest,CardTest}.kt`.
 
 ### 2.3 `ptp-android` source files (`dev.shashinki.ptp.android`)
 
@@ -333,6 +335,10 @@ abstract class PtpException : Exception
   │    ├─ Refused(code)          // 0xA004 / 0x200F from the camera
   │    ├─ NoMatch(text, offered) // match(): nothing within 6%
   │    └─ Unparseable(text)
+  ├─ CardException              // Develop tab; never part of an interval run
+  │    ├─ NotSupported           // no object operations on this body
+  │    ├─ ObjectGone(handle)     // 0x2009: deleted on the camera
+  │    └─ NoCard                 // 0x2013, or no inserted storage
   └─ CaptureException
        ├─ StoreFull              // fatal
        ├─ NoCard                 // fatal
@@ -411,6 +417,9 @@ It implements `Transport` + `EventSource` and emulates a D70 at the container le
 | D37 | Header LCD replaces the status line (live dot, `REC`, battery); frames left come from standard GetStorageIDs/GetStorageInfo (FreeSpaceInImages), read on connect, after each shot and on re-read, and treated as a readout only (errors keep the last value) | The prototype's design; frames left is what a photographer checks on the body's own LCD, and the ops are standard PTP (rule 8) | Leaving card space out (the earlier redesign choice); counting shots this session instead |
 | D38 | Shutter uses Nikon 0xD100 (num/den) when the body offers it, and 0x500D otherwise; a 0x500D reading two speeds share is shown as both (`1/8000\|6400`) | 0x500D counts in 1/10000 s, so the D70 reports 1 at 1/8000 and 1/6400 and writes resolve to the slower speed; the D70 also offers 0xD100 with all 55 speeds exact (✅ raw dump). This reverses the plan's order (0x500D first) | Keeping 0x500D first and labelling shared values as the slower speed |
 
+| D39 | Card reads through `NikonCamera` with a `DownloadMethod` (PARTIAL: GetPartialObject 0x101B in 512 KB chunks; WHOLE: GetObject 0x1009) resolved at open | USB 1.1 transfers take seconds. Chunks let a capture interleave, allow cancellation between chunks, and give exact progress | Always GetObject (blocks the session for seconds); a streaming `Transport` API (a larger change to a blocking interface) |
+| D40 | The Develop tab develops JPEG objects only. A NEF+JPEG pair uses the JPEG; a NEF on its own is listed but disabled. `ObjectKind` classifies by format code and extension | Android can't decode NEF, and a RAW decoder has licence and size costs. Bodies may report NEF as 0x3000 | Developing the NEF's embedded preview (small on the D70; to be confirmed) |
+
 Add new decisions at the end. Don't rewrite old ones; mark them "superseded by D*n*".
 
 ---
@@ -418,7 +427,7 @@ Add new decisions at the end. Don't rewrite old ones; mark them "superseded by D
 ## 9. Extension points (not in v1)
 
 - **Tone curves:** a new `ptp-curves` module on top of `ptp-core`'s `Session`: header codec, LUT generator, `.ntc` parser and the 0x90C5/0x90C6 transfer. Document the curve header, LUT and `.ntc` formats in `docs/PROTOCOL.md` first. Nothing in v1 should block it: `Session` must support data-out phases of 0x844 bytes and arbitrary vendor op codes.
-- **Preview download:** GetObject 0x1009 / GetThumb 0x100A using the `ObjectAdded` handle already recorded in `CaptureResult`.
 - **Exposure ramping:** a policy between shots in the intervalometer. It can call `setExposure` because the session is shared.
+- **RAW development:** decode NEF (or its embedded preview) for the Develop tab (D40). Needs a decoder with a compatible licence.
 - **Desktop target:** move `ptp-core` to KMP `commonMain` and add a usb4java `Transport`.
 - **Other bodies:** add PIDs to the model table. All behaviour is already capability-driven (0xD100 shutter, 0x90C0 capture, CheckEvent/DeviceReady completion).

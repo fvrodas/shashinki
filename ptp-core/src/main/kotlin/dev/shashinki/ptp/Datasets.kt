@@ -197,6 +197,131 @@ public data class StorageInfo(
     }
 }
 
+/**
+ * A PTP DateTime string (`YYYYMMDDThhmmss[.s]`, ISO 15740 §5.3.5) as plain fields. A zone suffix
+ * is ignored: cameras write local time without one, and photos are only ordered by it.
+ */
+public data class PtpDateTime(
+    val year: Int,
+    val month: Int,
+    val day: Int,
+    val hour: Int,
+    val minute: Int,
+    val second: Int,
+    /** Tenths of a second, 0 when absent. */
+    val tenths: Int = 0,
+) : Comparable<PtpDateTime> {
+    override fun compareTo(other: PtpDateTime): Int = compareValuesBy(
+        this, other,
+        PtpDateTime::year, PtpDateTime::month, PtpDateTime::day,
+        PtpDateTime::hour, PtpDateTime::minute, PtpDateTime::second, PtpDateTime::tenths,
+    )
+
+    /** The PTP form, `YYYYMMDDThhmmss` (with `.s` when [tenths] is not zero). */
+    override fun toString(): String =
+        "%04d%02d%02dT%02d%02d%02d".format(year, month, day, hour, minute, second) +
+            if (tenths != 0) ".$tenths" else ""
+
+    public companion object {
+        private val PATTERN = Regex("""(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(?:\.(\d))?.*""")
+
+        /** Parses a PTP DateTime, or returns `null` for an empty or malformed string. */
+        public fun parse(text: String): PtpDateTime? {
+            val m = PATTERN.matchEntire(text.trim()) ?: return null
+            val v = m.groupValues
+            return PtpDateTime(
+                v[1].toInt(), v[2].toInt(), v[3].toInt(), v[4].toInt(), v[5].toInt(), v[6].toInt(),
+                v[7].takeIf { it.isNotEmpty() }?.toInt() ?: 0,
+            )
+        }
+    }
+}
+
+/** The ObjectInfo dataset (ISO 15740 §5.5.2), returned by GetObjectInfo. */
+public data class ObjectInfo(
+    val storageId: Long = 0,
+    /** Object format code (`Ptp.OFC_*`, or a vendor code). */
+    val format: Int = Ptp.OFC_UNDEFINED,
+    val protection: Int = 0,
+    /** Size of the object in bytes. */
+    val compressedSize: Long = 0,
+    val thumbFormat: Int = 0,
+    val thumbSize: Long = 0,
+    val thumbWidth: Long = 0,
+    val thumbHeight: Long = 0,
+    val imageWidth: Long = 0,
+    val imageHeight: Long = 0,
+    val bitDepth: Long = 0,
+    /** Handle of the folder (association) holding the object, 0 at the root. */
+    val parent: Long = 0,
+    val associationType: Int = 0,
+    val associationDesc: Long = 0,
+    val sequence: Long = 0,
+    val filename: String = "",
+    /** PTP DateTime text; see [captured]. */
+    val captureDate: String = "",
+    val modificationDate: String = "",
+    val keywords: String = "",
+) {
+    /** The capture date, parsed, or `null` if the camera didn't give a valid one. */
+    val captured: PtpDateTime? get() = PtpDateTime.parse(captureDate)
+
+    /** Whether this is a folder rather than a file. */
+    val isAssociation: Boolean get() = format == Ptp.OFC_ASSOCIATION
+
+    /** Serializes the dataset (used by the fake camera and tests). */
+    public fun encode(): ByteArray = DataWriter().apply {
+        u32(storageId)
+        u16(format)
+        u16(protection)
+        u32(compressedSize)
+        u16(thumbFormat)
+        u32(thumbSize)
+        u32(thumbWidth)
+        u32(thumbHeight)
+        u32(imageWidth)
+        u32(imageHeight)
+        u32(bitDepth)
+        u32(parent)
+        u16(associationType)
+        u32(associationDesc)
+        u32(sequence)
+        string(filename)
+        string(captureDate)
+        string(modificationDate)
+        string(keywords)
+    }.toByteArray()
+
+    public companion object {
+        /** Parses an ObjectInfo dataset. */
+        public fun parse(bytes: ByteArray): ObjectInfo {
+            val r = DataReader(bytes)
+            return ObjectInfo(
+                storageId = r.u32(),
+                format = r.u16(),
+                protection = r.u16(),
+                compressedSize = r.u32(),
+                thumbFormat = r.u16(),
+                thumbSize = r.u32(),
+                thumbWidth = r.u32(),
+                thumbHeight = r.u32(),
+                imageWidth = r.u32(),
+                imageHeight = r.u32(),
+                bitDepth = r.u32(),
+                parent = r.u32(),
+                associationType = r.u16(),
+                associationDesc = r.u32(),
+                sequence = r.u32(),
+                filename = r.string(),
+                captureDate = r.string(),
+                modificationDate = r.string(),
+                // Some bodies end the dataset early; the trailing strings are optional in practice.
+                keywords = if (r.remaining > 0) r.string() else "",
+            )
+        }
+    }
+}
+
 /** Encodes an integer property value for SetDevicePropValue. */
 public fun encodeValue(dataType: Int, value: Long): ByteArray =
     DataWriter().apply { int(dataType, value) }.toByteArray()
