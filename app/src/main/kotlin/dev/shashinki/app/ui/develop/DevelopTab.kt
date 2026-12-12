@@ -79,6 +79,10 @@ class DevelopActions(
     /** Opens the system file picker for `.cube` files. */
     val onImport: () -> Unit = {},
     val onDeleteLut: (LutEntry) -> Unit = {},
+    /** Editor: the LUT strength, 0..1. */
+    val onStrength: (Float) -> Unit = {},
+    /** Editor: back to the picker to choose another look. */
+    val onChangeLut: () -> Unit = {},
 )
 
 /**
@@ -101,13 +105,15 @@ fun DevelopTab(
     val onCancelDownload = actions.onCancelDownload
     val photoPane: @Composable (Modifier) -> Unit = { m ->
         when (state.step) {
-            DevelopStep.EDITOR -> EditorPlaceholder(state, onBack, contentPadding, m)
+            DevelopStep.EDITOR -> EditorPane(state, wide, actions, contentPadding, m)
             else -> LutPickerPane(state, wide, actions, contentPadding, m)
         }
     }
     BackHandler(enabled = state.step != DevelopStep.LIBRARY) { onBack() }
     Box(modifier.fillMaxSize().testTag("develop")) {
         when {
+            // The editor takes the whole width: photo | controls.
+            wide && state.step == DevelopStep.EDITOR && state.photo != null -> photoPane(Modifier.fillMaxSize())
             wide -> Row(Modifier.fillMaxSize()) {
                 Library(state, wide = true, onSelect, onRefresh, thumbnail, contentPadding, Modifier.weight(1f).fillMaxHeight())
                 if (state.photo != null) {
@@ -308,18 +314,6 @@ internal fun ProgressLine(fraction: Float, modifier: Modifier = Modifier) {
     val c = Shashinki.colors
     Box(modifier.fillMaxWidth().height(4.dp).background(c.rule)) {
         Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f)).background(c.fg))
-    }
-}
-
-/** Until the editor lands (plan M7): the photo and the chosen LUT's name. */
-@Composable
-private fun EditorPlaceholder(state: DevelopUiState, onBack: () -> Unit, contentPadding: PaddingValues, modifier: Modifier) {
-    Column(modifier.verticalScroll(rememberScrollState()).padding(contentPadding).testTag("develop-editor")) {
-        PhotoHeader(state, onBack)
-        state.lut?.let { Meta(it.name, Modifier.padding(bottom = 8.dp), color = Shashinki.colors.fg) }
-        state.preview?.let {
-            Image(it, contentDescription = state.photo?.filename, modifier = Modifier.fillMaxWidth(), contentScale = ContentScale.Fit)
-        }
     }
 }
 

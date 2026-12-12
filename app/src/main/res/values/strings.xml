@@ -278,4 +278,9 @@
     <string name="cube_bad_number">bad number on line %1$d</string>
     <string name="cube_bad_domain">bad DOMAIN_MIN/MAX</string>
     <string name="cube_too_large">file too large</string>
+    <string name="develop_look">Look</string>
+    <string name="develop_change_look">Change</string>
+    <string name="develop_strength">Strength</string>
+    <string name="develop_compare_hint">Hold the photo to compare with the original. Pinch to zoom.</string>
+    <string name="develop_comparing">Showing the original</string>
 </resources>

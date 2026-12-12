@@ -1,0 +1,182 @@
+package dev.shashinki.app.ui.develop
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.dp
+import dev.shashinki.app.R
+import dev.shashinki.app.ui.components.LinkButton
+import dev.shashinki.app.ui.components.Meta
+import dev.shashinki.app.ui.components.Rule
+import dev.shashinki.app.ui.theme.Shashinki
+import kotlin.math.roundToInt
+
+/**
+ * The editor: the photo with the chosen LUT and a strength slider. The graded preview is drawn
+ * over the original at `alpha = strength`, which is the same blend the export applies per pixel
+ * (D42), so dragging the slider only redraws. Hold the photo to compare with the original;
+ * pinch to zoom, double-tap to reset.
+ */
+@Composable
+internal fun EditorPane(state: DevelopUiState, wide: Boolean, actions: DevelopActions, contentPadding: PaddingValues, modifier: Modifier) {
+    val lut = state.lut ?: return
+    // Local while dragging, so the slider doesn't wait for a round trip through the ViewModel.
+    var strength by remember(lut.id) { mutableFloatStateOf(state.strength) }
+    val onStrength = { v: Float ->
+        strength = v
+        actions.onStrength(v)
+    }
+    if (wide) {
+        Row(modifier.padding(contentPadding).testTag("develop-editor"), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            Box(Modifier.weight(1.6f).fillMaxHeight(), contentAlignment = Alignment.Center) { Preview(state, strength) }
+            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                PhotoHeader(state, actions.onBack)
+                Controls(lut.name, strength, onStrength, actions.onChangeLut, state.graded != null)
+            }
+        }
+    } else {
+        Column(modifier.verticalScroll(rememberScrollState()).padding(contentPadding).testTag("develop-editor")) {
+            PhotoHeader(state, actions.onBack)
+            Preview(state, strength)
+            Controls(lut.name, strength, onStrength, actions.onChangeLut, state.graded != null)
+        }
+    }
+}
+
+@Composable
+private fun Preview(state: DevelopUiState, strength: Float) {
+    val original = state.preview ?: return
+    var comparing by remember { mutableStateOf(false) }
+    var scale by remember(state.photo?.key) { mutableFloatStateOf(1f) }
+    var offset by remember(state.photo?.key) { mutableStateOf(Offset.Zero) }
+    val comparingText = stringResource(R.string.develop_comparing)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .aspectRatio(original.width.toFloat() / original.height)
+            .clipToBounds()
+            .background(Shashinki.colors.surface)
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onPress = {
+                        comparing = true
+                        tryAwaitRelease()
+                        comparing = false
+                    },
+                    onDoubleTap = {
+                        scale = 1f
+                        offset = Offset.Zero
+                    },
+                )
+            }
+            .pointerInput(Unit) {
+                detectTransformGestures { _, pan, zoom, _ ->
+                    scale = (scale * zoom).coerceIn(1f, MAX_ZOOM)
+                    val maxX = size.width * (scale - 1) / 2
+                    val maxY = size.height * (scale - 1) / 2
+                    offset = Offset((offset.x + pan.x).coerceIn(-maxX, maxX), (offset.y + pan.y).coerceIn(-maxY, maxY))
+                }
+            }
+            .semantics {
+                contentDescription = state.photo?.filename ?: ""
+                if (comparing) stateDescription = comparingText
+            }
+            .testTag("editor-preview"),
+    ) {
+        val layer = Modifier.fillMaxSize().graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+            translationX = offset.x
+            translationY = offset.y
+        }
+        Image(original, contentDescription = null, contentScale = ContentScale.Fit, modifier = layer)
+        state.graded?.let { graded ->
+            Image(
+                graded,
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                // Alpha in a lambda: a slider drag changes only the draw phase.
+                modifier = layer.graphicsLayer { alpha = if (comparing) 0f else strength }.testTag("editor-graded"),
+            )
+        }
+        if (comparing) {
+            Meta(
+                stringResource(R.string.develop_original),
+                color = Shashinki.colors.fg,
+                modifier = Modifier.align(Alignment.TopStart).padding(8.dp).background(Shashinki.colors.bg).padding(horizontal = 4.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun Controls(lutName: String, strength: Float, onStrength: (Float) -> Unit, onChangeLut: () -> Unit, ready: Boolean) {
+    val c = Shashinki.colors
+    val percent = (strength * 100).roundToInt()
+    Column(Modifier.fillMaxWidth().padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Meta(stringResource(R.string.develop_look), Modifier.padding(end = 12.dp))
+            Text(lutName, style = Shashinki.type.md, modifier = Modifier.weight(1f).testTag("editor-lut"), maxLines = 1)
+            LinkButton(stringResource(R.string.develop_change_look), onChangeLut, Modifier.testTag("editor-change"))
+        }
+        Rule()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Meta(stringResource(R.string.develop_strength), Modifier.weight(1f))
+            Text(stringResource(R.string.develop_percent, percent), style = Shashinki.type.lg, modifier = Modifier.testTag("editor-percent"))
+        }
+        val strengthText = stringResource(R.string.develop_strength)
+        Slider(
+            value = strength,
+            onValueChange = { onStrength((it * 100).roundToInt() / 100f) },
+            enabled = ready,
+            valueRange = 0f..1f,
+            colors = SliderDefaults.colors(
+                thumbColor = c.fg,
+                activeTrackColor = c.fg,
+                inactiveTrackColor = c.ruleStrong,
+                disabledThumbColor = c.dim,
+                disabledActiveTrackColor = c.dim,
+                disabledInactiveTrackColor = c.rule,
+            ),
+            modifier = Modifier.fillMaxWidth().widthIn(max = 640.dp).semantics { contentDescription = strengthText }.testTag("editor-slider"),
+        )
+        Text(stringResource(R.string.develop_compare_hint), style = Shashinki.type.sm, color = c.muted)
+    }
+}
+
+private const val MAX_ZOOM = 4f

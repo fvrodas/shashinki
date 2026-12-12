@@ -33,4 +33,28 @@ class LutRenderingTest {
         assertContentEquals(intArrayOf(argb(127, 127, 127), argb(15, 15, 15)), small.pixels)
         assertSame(img, img.scaledTo(4))
     }
+
+    /**
+     * D42: the editor draws the full-strength render over the original at alpha = s; the export
+     * applies the LUT at strength s. Both are the same linear blend in 8-bit sRGB, so they agree
+     * within one level per channel.
+     */
+    @Test
+    fun `the alpha composite preview matches the export blend`() = runBlocking<Unit> {
+        val src = PixelImage(64, 64, IntArray(64 * 64) { i -> argb((i * 37) % 256, (i * 11) % 256, (i * 53) % 256) })
+        val lut = dev.shashinki.develop.FilmLook.CINE_500T.lut
+        val full = LutRendering.render(src, lut, 1f)
+        for (s in listOf(0f, 0.15f, 0.5f, 0.7f, 1f)) {
+            val exported = LutRendering.render(src, lut, s)
+            for (i in src.pixels.indices) {
+                for (shift in intArrayOf(16, 8, 0)) {
+                    val o = (src.pixels[i] shr shift) and 0xFF
+                    val g = (full.pixels[i] shr shift) and 0xFF
+                    val composite = Math.round(g * s + o * (1 - s))
+                    val e = (exported.pixels[i] shr shift) and 0xFF
+                    kotlin.test.assertTrue(kotlin.math.abs(composite - e) <= 1, "strength $s pixel $i: composite $composite, export $e")
+                }
+            }
+        }
+    }
 }

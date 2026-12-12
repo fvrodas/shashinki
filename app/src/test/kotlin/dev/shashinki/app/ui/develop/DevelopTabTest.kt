@@ -15,6 +15,9 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.graphics.ImageBitmap
 import dev.shashinki.app.ui.theme.ShashinkiTheme
 import dev.shashinki.ptp.nikon.CardException
 import dev.shashinki.ptp.nikon.ObjectKind
@@ -22,9 +25,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 import kotlin.test.assertEquals
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class DevelopTabTest {
     @get:Rule
     val rule = createComposeRule()
@@ -48,7 +53,11 @@ class DevelopTabTest {
         onChooseLut = { chosen += it },
         onImport = { imports++ },
         onDeleteLut = { deleted += it },
+        onStrength = { strengths += it },
+        onChangeLut = { changes++ },
     )
+    private val strengths = mutableListOf<Float>()
+    private var changes = 0
 
     private fun show(state: DevelopUiState, wide: Boolean = false) = rule.setContent {
         ShashinkiTheme {
@@ -141,5 +150,25 @@ class DevelopTabTest {
         rule.onNodeWithTag("lut-Mine").performTouchInput { longClick() }
         rule.onNodeWithTag("confirm-lut-delete").performClick()
         assertEquals(listOf(looks[2]), deleted)
+    }
+
+    @Test
+    fun `the editor shows the look and strength and reports slider moves`() {
+        val image = ImageBitmap(30, 20)
+        show(
+            DevelopUiState(
+                LibraryState.Ready(listOf(jpeg)), step = DevelopStep.EDITOR, photo = jpeg, luts = looks,
+                lut = looks[1], strength = 0.7f, preview = image, graded = image,
+            ),
+        )
+        rule.onNodeWithTag("editor-lut").assertIsDisplayed()
+        rule.onNodeWithText("Mono 400").assertIsDisplayed()
+        rule.onNodeWithText("70%").assertIsDisplayed()
+        rule.onNodeWithTag("editor-graded").assertExists()
+        rule.onNodeWithTag("editor-slider").performSemanticsAction(SemanticsActions.SetProgress) { it(0.25f) }
+        assertEquals(listOf(0.25f), strengths)
+        rule.onNodeWithText("25%").assertIsDisplayed()
+        rule.onNodeWithTag("editor-change").performClick()
+        assertEquals(1, changes)
     }
 }

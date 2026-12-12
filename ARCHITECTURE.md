@@ -161,6 +161,7 @@ capture confirmed through split interrupt packets. `AndroidUsbIo`, permission an
 | `data/develop/LutStore.kt` | `LutStore` / `DataStoreLuts`: film looks first, then imported `.cube` files (validated, de-duplicated by SHA-256) in `filesDir/luts` with a JSON index in DataStore; parsed tables cached (~32 MB); `importSources(uris)` |
 | `data/develop/PixelImage.kt` | `PixelImage` (ARGB pixels + size, box downscale) and `LutRendering` (LUT in parallel row bands on `Dispatchers.Default`) |
 | `ui/develop/DevelopTab.kt`, `ui/develop/DevelopViewModel.kt` | Develop tab (`DevelopActions` callbacks): card grid (badges, states, paused note, pull to refresh), download overlay, photo pane; steps Library → Picker → Editor with Back |
+| `ui/develop/Editor.kt` | Editor: graded preview over the original at `alpha = strength` (D42), hold to compare, pinch zoom, strength slider; full width on wide windows (photo \| controls) |
 | `ui/develop/LutPicker.kt` | LUT picker: Original, film looks and imports rendered on the open photo (256 px, at most 2 renders at once), Import tile (system file picker), long-press delete with a confirm sheet |
 | `res/mipmap-anydpi/ic_launcher*.xml`, `res/drawable/ic_launcher_*.xml` | Adaptive icon (lens aperture on amber) with a themed monochrome layer |
 
@@ -333,6 +334,9 @@ ConnectViewModel / ShootViewModel / IntervalViewModel ◄── collect ── r
   `DevelopViewModel` is activity-scoped, so leaving the tab keeps the step; a disconnect returns to the grid.
   The picker renders each LUT on a 256 px copy of the photo as cells appear; imports go through the system file
   picker (`OpenMultipleDocuments`, any type, since `.cube` has no MIME type) and report a summary in the snackbar.
+  Choosing a LUT renders the photo (≈1280 px) through it once at full strength; the editor draws that over the
+  original with the slider as alpha (D42), so dragging is a redraw. The photo, LUT and strength survive process
+  death through `SavedStateHandle` (the photo is downloaded again).
 - **Header LCD** (D37): a camera-style top display under the wordmark and model. It shows shutter, aperture and ISO in
   14-segment digits (DSEG14 Classic, OFL; `~` draws the unlit segments behind them) (pending ± values, blinking while written or exposing), and a status line with the mode,
   PTP, WR (writing) and `INT 003/010` flags, a four-bar battery (blinking below 20%) and frames left. Tapping it
@@ -460,6 +464,7 @@ It implements `Transport` + `EventSource` and emulates a D70 at the container le
 | D46 | Four built-in film looks generated in code under generic names (Portrait 400, Slide 50, Cine 500T, Mono 400) | Rule 8 (no third-party LUT files). Generic names avoid implying a film maker's endorsement or a measured emulation | Shipping downloaded film LUTs; naming them after film stocks |
 | D41 | Card reads pause during an interval run; photos already in memory stay editable | Keeps shots on schedule (the 500 ms late threshold); the session has no priorities | Allowing reads between shots (a GetObjectInfo burst or a chunk could still delay a shot) |
 | D44 | Photo data lives only in memory: thumbnail LRU (~4 MB), the last 3 originals, previews; all cleared on disconnect and trimmed under memory pressure. Only imported LUTs and the gallery export touch storage | Photos are read live from the camera; nothing goes stale or is left behind on the phone. Peak about 55 MB during an export | A disk cache in `cacheDir` (avoids re-downloads, but leaves copies and needs a "clear" setting) |
+| D42 | The strength slider's preview is the full-strength render drawn over the original at `alpha = strength`; the export applies the same blend per pixel (`LutApplier` strength) | The blend is linear in 8-bit sRGB, so the two agree within one level (tested); the slider never re-renders | Re-rendering on every slider change (janky at 1280 px); a GPU shader (API 33+ or GL plumbing) |
 
 Add new decisions at the end. Don't rewrite old ones; mark them "superseded by D*n*".
 

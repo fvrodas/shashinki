@@ -128,6 +128,8 @@ private fun ShootRoute(
             onChooseLut = developVm::chooseLut,
             onImport = { importLuts.launch(arrayOf("*/*")) },
             onDeleteLut = developVm::deleteLut,
+            onStrength = developVm::setStrength,
+            onChangeLut = { developVm.back() },
         )
     }
     val presetText = presetMessageText()

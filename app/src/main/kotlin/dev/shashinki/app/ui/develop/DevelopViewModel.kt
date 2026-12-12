@@ -63,6 +63,10 @@ data class DevelopUiState(
     val luts: List<LutEntry> = emptyList(),
     /** The LUT chosen in the picker (editor). */
     val lut: LutEntry? = null,
+    /** How strongly the LUT applies, 0..1. */
+    val strength: Float = 1f,
+    /** [preview] through [lut] at full strength; the editor draws it over [preview] at [strength] (D42). */
+    val graded: ImageBitmap? = null,
 )
 
 /** One-off messages for the snackbar. */
@@ -102,6 +106,8 @@ class DevelopViewModel @Inject constructor(
         val preview: ImageBitmap? = null,
         val exif: ExifData? = null,
         val lutId: String? = null,
+        val strength: Float = 1f,
+        val graded: ImageBitmap? = null,
     )
 
     private val local = MutableStateFlow(Local())
@@ -109,10 +115,14 @@ class DevelopViewModel @Inject constructor(
     val messages: SharedFlow<DevelopMessage> = _messages.asSharedFlow()
 
     val state: StateFlow<DevelopUiState> = combine(library.state, library.paused, local, lutStore.luts) { lib, paused, l, luts ->
-        DevelopUiState(lib, paused, l.step, l.photo, l.downloading, l.preview, l.exif, luts, luts.firstOrNull { it.id == l.lutId })
+        DevelopUiState(
+            lib, paused, l.step, l.photo, l.downloading, l.preview, l.exif, luts,
+            luts.firstOrNull { it.id == l.lutId }, l.strength, l.graded,
+        )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, DevelopUiState())
 
     private var downloadJob: Job? = null
+    private var gradeJob: Job? = null
 
     /** The original JPEG of [DevelopUiState.photo], in memory while it is being developed. */
     var original: ByteArray? = null
@@ -180,7 +190,8 @@ class DevelopViewModel @Inject constructor(
     /** One step back: editor → picker → grid. Returns `false` when already on the grid. */
     fun back(): Boolean = when (local.value.step) {
         DevelopStep.EDITOR -> {
-            local.update { it.copy(step = DevelopStep.PICKER) }
+            gradeJob?.cancel()
+            local.update { it.copy(step = DevelopStep.PICKER, graded = null) }
             saved.remove<String>(KEY_LUT)
             true
         }
@@ -220,11 +231,31 @@ class DevelopViewModel @Inject constructor(
         }
     }
 
-    /** Chooses a LUT for the open photo and moves to the editor. */
+    /** Chooses a LUT for the open photo and moves to the editor at full strength. */
     fun chooseLut(lut: LutEntry) {
         if (local.value.photo == null) return
         saved[KEY_LUT] = lut.id
-        local.update { it.copy(step = DevelopStep.EDITOR, lutId = lut.id) }
+        saved[KEY_STRENGTH] = 1f
+        local.update { it.copy(step = DevelopStep.EDITOR, lutId = lut.id, strength = 1f, graded = null) }
+        grade(lut.id)
+    }
+
+    /** Sets how strongly the LUT applies (0..1). Only a redraw: the graded preview is already rendered (D42). */
+    fun setStrength(value: Float) {
+        val v = value.coerceIn(0f, 1f)
+        saved[KEY_STRENGTH] = v
+        local.update { it.copy(strength = v) }
+    }
+
+    /** Renders [base] through the LUT at full strength, once per LUT. */
+    private fun grade(lutId: String) {
+        gradeJob?.cancel()
+        gradeJob = viewModelScope.launch {
+            val src = base ?: return@launch
+            val table = lutStore.load(lutId) ?: return@launch
+            val image = decoder.image(LutRendering.render(src, table))
+            local.update { if (it.lutId == lutId) it.copy(graded = image) else it }
+        }
     }
 
     /** Imports `.cube` files into the LUT library. */
@@ -240,7 +271,7 @@ class DevelopViewModel @Inject constructor(
         viewModelScope.launch {
             if (lutStore.delete(lut.id)) {
                 synchronized(lutPreviews) { lutPreviews.keys.removeAll { it.endsWith("|" + lut.id) } }
-                if (local.value.lutId == lut.id) local.update { it.copy(lutId = null, step = DevelopStep.PICKER) }
+                if (local.value.lutId == lut.id) local.update { it.copy(lutId = null, step = DevelopStep.PICKER, graded = null) }
                 _messages.tryEmit(DevelopMessage.Deleted(lut.name))
             }
         }
@@ -257,13 +288,19 @@ class DevelopViewModel @Inject constructor(
         val preview = pixels?.let(decoder::image)
         // A LUT chosen before process death reopens the editor.
         val lutId = saved.get<String>(KEY_LUT)?.takeIf { id -> lutStore.luts.value.any { it.id == id } }
+        val strength = saved.get<Float>(KEY_STRENGTH)?.takeIf { lutId != null } ?: 1f
         local.update {
-            it.copy(step = if (lutId != null) DevelopStep.EDITOR else DevelopStep.PICKER, photo = photo, preview = preview, exif = exif, lutId = lutId)
+            it.copy(
+                step = if (lutId != null) DevelopStep.EDITOR else DevelopStep.PICKER,
+                photo = photo, preview = preview, exif = exif, lutId = lutId, strength = strength, graded = null,
+            )
         }
+        lutId?.let(::grade)
     }
 
     private fun closePhoto() {
         downloadJob?.cancel()
+        gradeJob?.cancel()
         original = null
         base = null
         pickerBase = null
@@ -271,6 +308,7 @@ class DevelopViewModel @Inject constructor(
         library.editingKey = null
         saved.remove<String>(KEY_PHOTO)
         saved.remove<String>(KEY_LUT)
+        saved.remove<Float>(KEY_STRENGTH)
         local.value = Local()
     }
 
@@ -285,5 +323,6 @@ class DevelopViewModel @Inject constructor(
         const val PREVIEW_JOBS = 2
         private const val KEY_PHOTO = "develop.photo"
         private const val KEY_LUT = "develop.lut"
+        private const val KEY_STRENGTH = "develop.strength"
     }
 }

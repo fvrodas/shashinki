@@ -361,15 +361,15 @@ emulator's Downloads, and see it appear.
 **Goal:** a live preview of the chosen LUT on the photo, with a strength slider.
 
 Tasks:
-- [ ] M7.1 Preview pair: when the editor opens, compute `graded = apply(lut, base1280, strength = 1)` once. Because
+- [x] M7.1 Preview pair: when the editor opens, compute `graded = apply(lut, base1280, strength = 1)` once. Because
       the strength blend is linear in the same 8-bit space the engine uses, drawing `graded` at
       `alpha = strength` over `original` gives the same result as applying at that strength (D42). The slider
       therefore never recomputes, and dragging is a redraw.
-- [ ] M7.2 `ui/develop/EditorPane`: the image (fit, orientation applied), a 0–100% slider (default 100%, 1% steps,
+- [x] M7.2 `ui/develop/EditorPane`: the image (fit, orientation applied), a 0–100% slider (default 100%, 1% steps,
       the value shown in the design's type), **press and hold the image to compare** with the original, a LUT
-      name chip that goes back to the picker, and an **Export** button (`InstrumentButton`).
-- [ ] M7.3 Pinch to zoom and pan on the preview (optional; 1:1 inspection is useful before export).
-- [ ] M7.4 Wide layout: the image on the left, the controls on the right.
+      name with Change (back to the picker). The **Export** button lands with M8.
+- [x] M7.3 Pinch to zoom and pan on the preview (optional; 1:1 inspection is useful before export).
+- [x] M7.4 Wide layout: the image on the left, the controls on the right.
 
 Tests: ViewModel (strength clamped, survives rotation); a Compose test (slider semantics, hold-to-compare state);
 a unit test that compares, pixel by pixel within ±1, the alpha-composited preview math with

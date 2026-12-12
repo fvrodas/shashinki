@@ -256,4 +256,36 @@ class DevelopViewModelTest {
         val summary = assertIs<DevelopMessage.Imported>(message.await()).summary
         assertEquals(ImportProblem.NotCube, summary.skipped.single().problem)
     }
+
+    @Test
+    fun `the editor renders the graded preview once and the slider only sets the strength`() = runBlocking<Unit> {
+        openPhoto()
+        decoder.rendered.clear()
+        vm.chooseLut(vm.state.value.luts.first { it.name == "Slide 50" })
+        await { it.step == DevelopStep.EDITOR }
+        withTimeout(5_000) { while (decoder.rendered.isEmpty()) kotlinx.coroutines.delay(10) }
+        // One render at editor size (the decoder's 300×200 stand-in for 1280 px).
+        assertEquals(listOf(300 to 200), decoder.rendered.map { it.width to it.height })
+        assertEquals(1f, vm.state.value.strength)
+        vm.setStrength(0.7f)
+        vm.setStrength(1.4f)
+        vm.setStrength(-1f)
+        vm.setStrength(0.35f)
+        assertEquals(0.35f, await { it.strength == 0.35f }.strength)
+        assertEquals(1, decoder.rendered.size)
+    }
+
+    @Test
+    fun `the look and strength come back after process death`() = runBlocking<Unit> {
+        val jpeg = photos().first { it.developable }
+        val saved = SavedStateHandle(mapOf("develop.photo" to jpeg.key, "develop.lut" to FilmLook.MONO_400.id, "develop.strength" to 0.4f))
+        val restored = DevelopViewModel(library, decoder, luts, saved)
+        try {
+            val s = withTimeout(5_000) { restored.state.first { it.step == DevelopStep.EDITOR } }
+            assertEquals("Mono 400", s.lut?.name)
+            assertEquals(0.4f, s.strength)
+        } finally {
+            restored.viewModelScope.cancel()
+        }
+    }
 }

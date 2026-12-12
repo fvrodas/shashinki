@@ -134,7 +134,8 @@ Implements `docs/DEVELOP_PLAN.md`; one commit per milestone. The task lists live
 - [x] M5b LUT library and import (store; the Import tile and delete confirm are in M6)
 - [x] M6 LUT picker
   - Verified on the Pixel 6a emulator: looks rendered on the colour chart, import of `Teal Orange.cube` + `broken.cube` through the file picker (1 imported, 1 skipped), persisted across restart; only `files/luts` and DataStore on disk
-- [ ] M7 Editor with the strength slider
+- [x] M7 Editor with the strength slider
+  - Verified on the Pixel 6a emulator: Slide 50 on the colour chart at 100% and 52%, hold to compare
 - [ ] M8 Export to the gallery
 - [ ] M9 Polish, docs, hardware run
 
