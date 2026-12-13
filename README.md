@@ -48,15 +48,15 @@ Taken on a Pixel 6a emulator with the demo camera.
     <td align="center"><img src="docs/screenshots/10-develop.png" width="220" alt="Dark Room tab: the card's photos as a grid with RAW and NEF+JPG badges"><br>Dark Room</td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/screenshots/11-looks.png" width="220" alt="LUT picker: the photo rendered through each film look and an imported LUT, with an Import tile"><br>Looks</td>
-    <td align="center"><img src="docs/screenshots/12-editor.png" width="220" alt="Editor with a film look, a strength slider at 87% and Export to gallery"><br>Editor</td>
+    <td align="center"><img src="docs/screenshots/11-looks.png" width="220" alt="LUT picker: the photo rendered through each film look, with an Import tile"><br>Looks</td>
+    <td align="center"><img src="docs/screenshots/12-editor.png" width="220" alt="Editor on a NEF developed from raw: the preview, tabs for Strength, Exposure, Warmth and Highlights, the look and Export"><br>Editor</td>
     <td></td>
   </tr>
 </table>
 
 <p align="center"><img src="docs/screenshots/09-landscape.png" width="680" alt="Landscape layout with a side rail, the LCD in the header and the capture button beside the controls"><br>Landscape</p>
 
-<p align="center"><img src="docs/screenshots/13-develop-landscape.png" width="680" alt="Landscape editor: the photo on the left, strength and Export on the right"><br>Develop in landscape</p>
+<p align="center"><img src="docs/screenshots/13-develop-landscape.png" width="680" alt="Landscape editor: the photo on the left, the adjustment tabs, slider and Export on the right"><br>Develop in landscape</p>
 
 ## Using it
 
