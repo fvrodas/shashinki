@@ -88,6 +88,8 @@ data class DevelopUiState(
     val exporting: Float? = null,
     /** Raw adjustments when the photo is developed from its raw data (stage B), else `null`. */
     val raw: RawSettings? = null,
+    /** Which adjustment the editor's slider controls (kept here so it survives rotation). */
+    val editorTab: EditorTab = EditorTab.STRENGTH,
 )
 
 /** One-off messages for the snackbar. */
@@ -140,6 +142,7 @@ class DevelopViewModel @Inject constructor(
         val graded: ImageBitmap? = null,
         val exporting: Float? = null,
         val raw: RawSettings? = null,
+        val editorTab: EditorTab = EditorTab.STRENGTH,
     )
 
     private val local = MutableStateFlow(Local())
@@ -149,7 +152,7 @@ class DevelopViewModel @Inject constructor(
     val state: StateFlow<DevelopUiState> = combine(library.state, library.paused, local, lutStore.luts) { lib, paused, l, luts ->
         DevelopUiState(
             lib, paused, l.step, l.photo, l.downloading, l.preview, l.exif, luts,
-            luts.firstOrNull { it.id == l.lutId }, l.strength, l.graded, l.exporting, l.raw,
+            luts.firstOrNull { it.id == l.lutId }, l.strength, l.graded, l.exporting, l.raw, l.editorTab,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, DevelopUiState())
 
@@ -260,6 +263,11 @@ class DevelopViewModel @Inject constructor(
     /** The grid's visible tiles: their details are read first. */
     fun visible(photos: List<CardPhoto>) {
         library.prioritize(photos.filterNot { it.loaded }.map { it.handle })
+    }
+
+    /** Chooses which adjustment the editor's slider controls. */
+    fun setEditorTab(tab: EditorTab) {
+        local.update { it.copy(editorTab = tab) }
     }
 
     /** Lists the card again. */

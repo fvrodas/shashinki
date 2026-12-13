@@ -277,12 +277,8 @@
     <string name="cube_bad_domain">bad DOMAIN_MIN/MAX</string>
     <string name="cube_too_large">file too large</string>
     <string name="develop_look">Look</string>
-    <string name="develop_change_look">Change</string>
     <string name="develop_strength">Strength</string>
-    <string name="develop_compare_hint">Hold the photo to compare with the original. Pinch to zoom.</string>
     <string name="develop_comparing">Showing the original</string>
-    <string name="develop_export">Export to gallery</string>
-    <string name="develop_export_hint">Saves a full-size JPEG to Pictures/Shashinki with the camera\'s details. The original stays on the card.</string>
     <string name="develop_exporting">Developing</string>
     <string name="develop_exported">Saved %1$s to Pictures/Shashinki</string>
     <string name="develop_open">Open</string>
@@ -301,11 +297,14 @@
     <string name="settings_develop_raw_note">More latitude: reads the whole NEF (about 6 s on a D70) and decodes the sensor data on the phone, with exposure, warmth and highlight controls. Experimental.</string>
     <string name="develop_raw_fallback">Couldn\'t decode the raw data (%1$s); using the camera preview instead</string>
     <string name="develop_from_raw">RAW: developed from the sensor data</string>
-    <string name="develop_raw_title">Raw</string>
     <string name="develop_exposure">Exposure</string>
     <string name="develop_warmth">Warmth</string>
     <string name="develop_highlights">Highlights</string>
     <string name="develop_reset">Reset</string>
     <string name="develop_ev">%1$s EV</string>
     <string name="settings_camera">Camera</string>
+    <string name="develop_export_short">Export</string>
+    <string name="develop_hold_to_compare">Hold to compare</string>
+    <string name="develop_source_raw">RAW</string>
+    <string name="develop_source_preview">NEF preview</string>
 </resources>

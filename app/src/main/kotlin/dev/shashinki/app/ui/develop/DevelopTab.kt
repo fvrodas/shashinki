@@ -94,6 +94,8 @@ class DevelopActions(
     val onExport: () -> Unit = {},
     /** Editor, raw sources only: exposure, warmth and highlights (stage B). */
     val onRaw: (RawSettings) -> Unit = {},
+    /** Editor: which adjustment the slider controls. */
+    val onEditorTab: (EditorTab) -> Unit = {},
 )
 
 /**
@@ -116,7 +118,7 @@ fun DevelopTab(
     val onCancelDownload = actions.onCancelDownload
     val photoPane: @Composable (Modifier) -> Unit = { m ->
         when (state.step) {
-            DevelopStep.EDITOR -> EditorPane(state, wide, actions, contentPadding, m)
+            DevelopStep.EDITOR -> EditorPane(state, wide, actions, contentPadding, m, state.editorTab, actions.onEditorTab)
             else -> LutPickerPane(state, wide, actions, contentPadding, m)
         }
     }

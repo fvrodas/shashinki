@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.graphics.ImageBitmap
@@ -161,7 +162,7 @@ class DevelopTabTest {
                 lut = looks[1], strength = 0.7f, preview = image, graded = image,
             ),
         )
-        rule.onNodeWithTag("editor-lut").assertIsDisplayed()
+        rule.onNodeWithTag("editor-lut", useUnmergedTree = true).assertExists()
         rule.onNodeWithText("Silver 400").assertIsDisplayed()
         rule.onNodeWithText("70%").assertIsDisplayed()
         rule.onNodeWithTag("editor-graded").assertExists()
@@ -180,5 +181,44 @@ class DevelopTabTest {
         rule.onNodeWithText("READING 1 OF 2").assertIsDisplayed()
         rule.onNodeWithTag("pending-${0x2001}").performClick()
         assertEquals(emptyList(), selected)
+    }
+
+    @Test
+    fun `raw sources get tabs that switch what the one slider adjusts`() {
+        val image = ImageBitmap(30, 20)
+        val raws = mutableListOf<dev.shashinki.develop.RawSettings>()
+        var tab by androidx.compose.runtime.mutableStateOf(EditorTab.STRENGTH)
+        rule.setContent {
+            ShashinkiTheme {
+                DevelopTab(
+                    DevelopUiState(
+                        LibraryState.Ready(listOf(raw)), step = DevelopStep.EDITOR, photo = raw, luts = looks, lut = looks[0],
+                        preview = image, graded = image, raw = dev.shashinki.develop.RawSettings(), editorTab = tab,
+                    ),
+                    wide = false,
+                    actions = DevelopActions(onRaw = { raws += it }, onEditorTab = { tab = it }),
+                    contentPadding = PaddingValues(),
+                )
+            }
+        }
+        rule.onNodeWithTag("editor-tab-STRENGTH").assertIsSelected()
+        rule.onNodeWithTag("editor-slider").assertExists()
+        rule.onNodeWithTag("editor-tab-EXPOSURE").performClick().assertIsSelected()
+        rule.onNodeWithTag("editor-slider").assertDoesNotExist()
+        rule.onNodeWithTag("editor-exposure").performSemanticsAction(SemanticsActions.SetProgress) { it(1f) }
+        assertEquals(1f, raws.last().exposure)
+        rule.onNodeWithText("+1.0 EV").assertIsDisplayed()
+        rule.onNodeWithTag("editor-reset").performClick()
+        assertEquals(0f, raws.last().exposure)
+        // JPEG sources have only Strength, so no tab row.
+    }
+
+    @Test
+    fun `JPEG sources show no tab row`() {
+        val image = ImageBitmap(30, 20)
+        show(DevelopUiState(LibraryState.Ready(listOf(jpeg)), step = DevelopStep.EDITOR, photo = jpeg, luts = looks, lut = looks[0], preview = image, graded = image))
+        rule.onNodeWithTag("editor-tab-STRENGTH").assertDoesNotExist()
+        rule.onNodeWithTag("editor-slider").assertExists()
+        rule.onNodeWithTag("editor-export").assertIsDisplayed()
     }
 }

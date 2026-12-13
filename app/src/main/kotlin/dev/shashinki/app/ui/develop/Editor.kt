@@ -2,6 +2,8 @@ package dev.shashinki.app.ui.develop
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -9,14 +11,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -30,258 +36,338 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.shashinki.app.R
 import dev.shashinki.app.ui.components.ButtonStyle
 import dev.shashinki.app.ui.components.InstrumentButton
 import dev.shashinki.app.ui.components.LinkButton
 import dev.shashinki.app.ui.components.Meta
-import dev.shashinki.app.ui.components.Rule
 import dev.shashinki.app.ui.theme.Shashinki
+import dev.shashinki.app.ui.theme.SquareShape
 import dev.shashinki.develop.RawSettings
-import androidx.compose.ui.graphics.Color
 import java.util.Locale
 import kotlin.math.roundToInt
 
+/** The adjustment the editor's one slider controls. The raw ones appear only for raw sources (stage B). */
+enum class EditorTab(val label: Int, val raw: Boolean) {
+    STRENGTH(R.string.develop_strength, raw = false),
+    EXPOSURE(R.string.develop_exposure, raw = true),
+    WARMTH(R.string.develop_warmth, raw = true),
+    HIGHLIGHTS(R.string.develop_highlights, raw = true),
+}
+
 /**
- * The editor: the photo with the chosen LUT and a strength slider. The graded preview is drawn
- * over the original at `alpha = strength`, which is the same blend the export applies per pixel
- * (D42), so dragging the slider only redraws. Hold the photo to compare with the original;
- * pinch to zoom, double-tap to reset.
+ * The editor: the photo with the chosen look, and below it (beside it on wide windows) a fixed
+ * control block that never scrolls: a tab row choosing what the slider adjusts (Strength, plus
+ * Exposure, Warmth and Highlights for raw sources), the slider with its value, and a row with
+ * the look (tap to change it) and Export. The preview takes all the remaining room.
+ *
+ * The graded preview is drawn over the original at `alpha = strength`, which is the same blend
+ * the export applies per pixel (D42), so dragging the Strength slider only redraws. Hold the photo
+ * to compare with the original; pinch to zoom, double-tap to reset.
  */
 @Composable
-internal fun EditorPane(state: DevelopUiState, wide: Boolean, actions: DevelopActions, contentPadding: PaddingValues, modifier: Modifier) {
+internal fun EditorPane(
+    state: DevelopUiState,
+    wide: Boolean,
+    actions: DevelopActions,
+    contentPadding: PaddingValues,
+    modifier: Modifier,
+    tab: EditorTab = EditorTab.STRENGTH,
+    onTab: (EditorTab) -> Unit = {},
+) {
     val lut = state.lut ?: return
-    // Local while dragging, so the slider doesn't wait for a round trip through the ViewModel.
+    // Local while dragging, so the sliders don't wait for a round trip through the ViewModel.
     var strength by remember(lut.id) { mutableFloatStateOf(state.strength) }
-    val onStrength = { v: Float ->
-        strength = v
-        actions.onStrength(v)
+    var raw by remember(state.photo?.key) { mutableStateOf(state.raw ?: RawSettings()) }
+    val tabs = EditorTab.entries.filter { !it.raw || state.raw != null }
+    // Held in the ViewModel: portrait and landscape draw this pane from different branches, so local state would reset on rotation.
+    val shown = if (tab in tabs) tab else EditorTab.STRENGTH
+    val controls: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth().testTag("editor-controls"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (tabs.size > 1) TabRow(tabs, shown, onTab)
+            ValueSlider(
+                tab = shown,
+                strength = strength,
+                raw = raw,
+                enabled = state.exporting == null && (shown != EditorTab.STRENGTH || state.graded != null),
+                onStrength = {
+                    strength = it
+                    actions.onStrength(it)
+                },
+                onRaw = {
+                    raw = it
+                    actions.onRaw(it)
+                },
+            )
+            BottomRow(lut.name, actions.onChangeLut, state.exporting, actions.onExport)
+        }
     }
-    val ready = state.graded != null && state.exporting == null
-    // Export stays pinned under the scrolling content, so it is always in reach.
     if (wide) {
         Row(modifier.padding(contentPadding).testTag("develop-editor"), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            Box(Modifier.weight(1.6f).fillMaxHeight(), contentAlignment = Alignment.Center) { Preview(state, strength) }
+            Preview(state, strength, Modifier.weight(1.5f).fillMaxHeight())
             Column(Modifier.weight(1f).fillMaxHeight()) {
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                    PhotoHeader(state, actions.onBack)
-                    Controls(lut.name, strength, onStrength, actions.onChangeLut, ready)
-                    state.raw?.let { RawControls(state.photo?.key, it, actions.onRaw, state.exporting == null) }
-                }
-                ExportRow(state.exporting, actions.onExport)
+                EditorHeader(state, actions.onBack)
+                Spacer(Modifier.weight(1f))
+                controls()
             }
         }
     } else {
-        Column(modifier.padding(contentPadding).testTag("develop-editor")) {
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                PhotoHeader(state, actions.onBack)
-                Preview(state, strength)
-                Controls(lut.name, strength, onStrength, actions.onChangeLut, ready)
-                state.raw?.let { RawControls(state.photo?.key, it, actions.onRaw, state.exporting == null) }
-            }
-            ExportRow(state.exporting, actions.onExport)
+        Column(modifier.padding(contentPadding).testTag("develop-editor"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            EditorHeader(state, actions.onBack)
+            Preview(state, strength, Modifier.weight(1f).fillMaxWidth())
+            controls()
         }
     }
 }
 
-/** Raw adjustments (stage B): exposure, warmth, highlights. Applied before the look. */
+/** One line: back, file name and time; a second, small: the camera details (and RAW for raw sources). */
 @Composable
-private fun RawControls(photoKey: String?, initial: RawSettings, onRaw: (RawSettings) -> Unit, enabled: Boolean) {
-    var raw by remember(photoKey) { mutableStateOf(initial) }
-    val set = { next: RawSettings ->
-        raw = next
-        onRaw(next)
-    }
-    Column(Modifier.fillMaxWidth().padding(top = 16.dp).testTag("editor-raw"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Rule()
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Meta(stringResource(R.string.develop_raw_title), Modifier.weight(1f))
-            LinkButton(stringResource(R.string.develop_reset), { set(RawSettings()) }, Modifier.testTag("editor-raw-reset"))
-        }
-        RawSlider(
-            stringResource(R.string.develop_exposure),
-            stringResource(R.string.develop_ev, String.format(Locale.ROOT, "%+.1f", raw.exposure)),
-            raw.exposure, -2f..2f, steps = 39, enabled, "editor-exposure",
-        ) { set(raw.copy(exposure = (it * 10).roundToInt() / 10f)) }
-        RawSlider(
-            stringResource(R.string.develop_warmth),
-            String.format(Locale.ROOT, "%+d", (raw.warmth * 100).roundToInt()),
-            raw.warmth, -1f..1f, steps = 39, enabled, "editor-warmth",
-        ) { set(raw.copy(warmth = (it * 20).roundToInt() / 20f)) }
-        RawSlider(
-            stringResource(R.string.develop_highlights),
-            stringResource(R.string.develop_percent, (raw.highlights * 100).roundToInt()),
-            raw.highlights, 0f..1f, steps = 19, enabled, "editor-highlights",
-        ) { set(raw.copy(highlights = (it * 20).roundToInt() / 20f)) }
-    }
-}
-
-@Composable
-private fun RawSlider(
-    label: String,
-    value: String,
-    current: Float,
-    range: ClosedFloatingPointRange<Float>,
-    steps: Int,
-    enabled: Boolean,
-    tag: String,
-    onChange: (Float) -> Unit,
-) {
+private fun EditorHeader(state: DevelopUiState, onBack: () -> Unit) {
+    val photo = state.photo ?: return
     val c = Shashinki.colors
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Meta(label, Modifier.weight(1f))
-        Meta(value, color = c.fg)
-    }
-    Slider(
-        value = current,
-        onValueChange = onChange,
-        valueRange = range,
-        steps = steps,
-        enabled = enabled,
-        colors = SliderDefaults.colors(
-            thumbColor = c.fg,
-            activeTrackColor = c.fg,
-            inactiveTrackColor = c.ruleStrong,
-            activeTickColor = Color.Transparent,
-            inactiveTickColor = Color.Transparent,
-            disabledThumbColor = c.dim,
-            disabledActiveTrackColor = c.dim,
-            disabledInactiveTrackColor = c.rule,
-        ),
-        modifier = Modifier.fillMaxWidth().semantics { contentDescription = label }.testTag(tag),
-    )
-}
-
-/** The Export button, or the export's progress while it runs. */
-@Composable
-private fun ExportRow(exporting: Float?, onExport: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (exporting != null) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Meta(stringResource(R.string.develop_exporting), Modifier.weight(1f))
-                Meta(stringResource(R.string.develop_percent, (exporting * 100).roundToInt()), color = Shashinki.colors.fg)
-            }
-            ProgressLine(exporting, Modifier.testTag("editor-export-progress"))
-        } else {
-            InstrumentButton(
-                stringResource(R.string.develop_export),
-                onExport,
-                Modifier.fillMaxWidth().testTag("editor-export"),
-                style = ButtonStyle.Primary,
+    Column(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BackKey(onBack)
+            Text(photo.filename, style = Shashinki.type.md, modifier = Modifier.weight(1f).padding(start = 4.dp), maxLines = 1)
+            Meta(photo.captured?.let { "%02d:%02d".format(it.hour, it.minute) } ?: "")
+        }
+        val source = when {
+            state.raw != null -> stringResource(R.string.develop_source_raw)
+            photo.fromPreview -> stringResource(R.string.develop_source_preview)
+            else -> null
+        }
+        val line = listOfNotNull(exifLine(state), source).joinToString(" · ")
+        if (line.isNotEmpty()) {
+            Text(
+                line,
+                style = Shashinki.type.sm,
+                color = c.muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 4.dp).testTag(if (state.raw != null) "develop-from-raw" else "develop-from-preview"),
             )
         }
     }
 }
 
+/** The photo, fitted in whatever room is left, with hold-to-compare and pinch-to-zoom. */
 @Composable
-private fun Preview(state: DevelopUiState, strength: Float) {
-    val original = state.preview ?: return
-    var comparing by remember { mutableStateOf(false) }
-    var scale by remember(state.photo?.key) { mutableFloatStateOf(1f) }
-    var offset by remember(state.photo?.key) { mutableStateOf(Offset.Zero) }
-    val comparingText = stringResource(R.string.develop_comparing)
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .aspectRatio(original.width.toFloat() / original.height)
-            .clipToBounds()
-            .background(Shashinki.colors.surface)
-            .pointerInput(Unit) {
-                detectTapGestures(
-                    onPress = {
-                        comparing = true
-                        tryAwaitRelease()
-                        comparing = false
-                    },
-                    onDoubleTap = {
-                        scale = 1f
-                        offset = Offset.Zero
-                    },
+private fun Preview(state: DevelopUiState, strength: Float, modifier: Modifier) {
+    Box(modifier, contentAlignment = Alignment.Center) {
+        val original = state.preview ?: return@Box
+        var comparing by remember { mutableStateOf(false) }
+        var scale by remember(state.photo?.key) { mutableFloatStateOf(1f) }
+        var offset by remember(state.photo?.key) { mutableStateOf(Offset.Zero) }
+        val comparingText = stringResource(R.string.develop_comparing)
+        Box(
+            Modifier
+                .aspectRatio(original.width.toFloat() / original.height)
+                .clipToBounds()
+                .background(Shashinki.colors.surface)
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onPress = {
+                            comparing = true
+                            tryAwaitRelease()
+                            comparing = false
+                        },
+                        onDoubleTap = {
+                            scale = 1f
+                            offset = Offset.Zero
+                        },
+                    )
+                }
+                .pointerInput(Unit) {
+                    detectTransformGestures { _, pan, zoom, _ ->
+                        scale = (scale * zoom).coerceIn(1f, MAX_ZOOM)
+                        val maxX = size.width * (scale - 1) / 2
+                        val maxY = size.height * (scale - 1) / 2
+                        offset = Offset((offset.x + pan.x).coerceIn(-maxX, maxX), (offset.y + pan.y).coerceIn(-maxY, maxY))
+                    }
+                }
+                .semantics {
+                    contentDescription = state.photo?.filename ?: ""
+                    if (comparing) stateDescription = comparingText
+                }
+                .testTag("editor-preview"),
+        ) {
+            val layer = Modifier.fillMaxSize().graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                translationX = offset.x
+                translationY = offset.y
+            }
+            Image(original, contentDescription = null, contentScale = ContentScale.Fit, modifier = layer)
+            state.graded?.let { graded ->
+                Image(
+                    graded,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    // Alpha in a lambda: a slider drag changes only the draw phase.
+                    modifier = layer.graphicsLayer { alpha = if (comparing) 0f else strength }.testTag("editor-graded"),
                 )
             }
-            .pointerInput(Unit) {
-                detectTransformGestures { _, pan, zoom, _ ->
-                    scale = (scale * zoom).coerceIn(1f, MAX_ZOOM)
-                    val maxX = size.width * (scale - 1) / 2
-                    val maxY = size.height * (scale - 1) / 2
-                    offset = Offset((offset.x + pan.x).coerceIn(-maxX, maxX), (offset.y + pan.y).coerceIn(-maxY, maxY))
-                }
-            }
-            .semantics {
-                contentDescription = state.photo?.filename ?: ""
-                if (comparing) stateDescription = comparingText
-            }
-            .testTag("editor-preview"),
-    ) {
-        val layer = Modifier.fillMaxSize().graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-            translationX = offset.x
-            translationY = offset.y
-        }
-        Image(original, contentDescription = null, contentScale = ContentScale.Fit, modifier = layer)
-        state.graded?.let { graded ->
-            Image(
-                graded,
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                // Alpha in a lambda: a slider drag changes only the draw phase.
-                modifier = layer.graphicsLayer { alpha = if (comparing) 0f else strength }.testTag("editor-graded"),
-            )
-        }
-        if (comparing) {
+            val c = Shashinki.colors
             Meta(
-                stringResource(R.string.develop_original),
-                color = Shashinki.colors.fg,
-                modifier = Modifier.align(Alignment.TopStart).padding(8.dp).background(Shashinki.colors.bg).padding(horizontal = 4.dp),
+                stringResource(if (comparing) R.string.develop_original else R.string.develop_hold_to_compare),
+                color = if (comparing) c.fg else c.muted,
+                modifier = Modifier.align(Alignment.BottomStart).padding(6.dp).background(c.bg.copy(alpha = 0.7f)).padding(horizontal = 4.dp),
             )
         }
     }
 }
 
+/** Segmented tabs: which adjustment the slider below controls. */
 @Composable
-private fun Controls(lutName: String, strength: Float, onStrength: (Float) -> Unit, onChangeLut: () -> Unit, ready: Boolean) {
+private fun TabRow(tabs: List<EditorTab>, current: EditorTab, onSelect: (EditorTab) -> Unit) {
     val c = Shashinki.colors
-    val percent = (strength * 100).roundToInt()
-    Column(Modifier.fillMaxWidth().padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Meta(stringResource(R.string.develop_strength), Modifier.weight(1f))
-            Text(stringResource(R.string.develop_percent, percent), style = Shashinki.type.lg, modifier = Modifier.testTag("editor-percent"))
+    Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        for (t in tabs) {
+            val selected = t == current
+            Box(
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = 44.dp)
+                    .background(if (selected) c.fg else c.bg, SquareShape)
+                    .border(1.dp, if (selected) c.fg else c.ruleStrong, SquareShape)
+                    .selectable(selected = selected, role = Role.Tab) { onSelect(t) }
+                    .padding(horizontal = 4.dp)
+                    .testTag("editor-tab-${t.name}"),
+                contentAlignment = Alignment.Center,
+            ) {
+                // Shrinks to fit narrow columns (four tabs beside the photo in landscape).
+                BasicText(
+                    stringResource(t.label).uppercase(),
+                    style = Shashinki.type.xs.copy(color = if (selected) c.bg else c.fg, textAlign = TextAlign.Center),
+                    maxLines = 1,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 13.sp, stepSize = 0.5.sp),
+                )
+            }
         }
-        val strengthText = stringResource(R.string.develop_strength)
+    }
+}
+
+/** The selected adjustment: its name, value and Reset, and the slider. */
+@Composable
+private fun ValueSlider(
+    tab: EditorTab,
+    strength: Float,
+    raw: RawSettings,
+    enabled: Boolean,
+    onStrength: (Float) -> Unit,
+    onRaw: (RawSettings) -> Unit,
+) {
+    val label = stringResource(tab.label)
+    val (value, range, steps) = when (tab) {
+        EditorTab.STRENGTH -> Triple(strength, 0f..1f, 0)
+        EditorTab.EXPOSURE -> Triple(raw.exposure, -2f..2f, 39)
+        EditorTab.WARMTH -> Triple(raw.warmth, -1f..1f, 39)
+        EditorTab.HIGHLIGHTS -> Triple(raw.highlights, 0f..1f, 19)
+    }
+    val text = when (tab) {
+        EditorTab.STRENGTH -> stringResource(R.string.develop_percent, (strength * 100).roundToInt())
+        EditorTab.EXPOSURE -> stringResource(R.string.develop_ev, String.format(Locale.ROOT, "%+.1f", raw.exposure))
+        EditorTab.WARMTH -> String.format(Locale.ROOT, "%+d", (raw.warmth * 100).roundToInt())
+        EditorTab.HIGHLIGHTS -> stringResource(R.string.develop_percent, (raw.highlights * 100).roundToInt())
+    }
+    fun set(v: Float) = when (tab) {
+        EditorTab.STRENGTH -> onStrength((v * 100).roundToInt() / 100f)
+        EditorTab.EXPOSURE -> onRaw(raw.copy(exposure = (v * 10).roundToInt() / 10f))
+        EditorTab.WARMTH -> onRaw(raw.copy(warmth = (v * 20).roundToInt() / 20f))
+        EditorTab.HIGHLIGHTS -> onRaw(raw.copy(highlights = (v * 20).roundToInt() / 20f))
+    }
+    val default = when (tab) {
+        EditorTab.STRENGTH -> 1f
+        else -> 0f
+    }
+    val c = Shashinki.colors
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().height(32.dp), verticalAlignment = Alignment.CenterVertically) {
+            Meta(label, Modifier.weight(1f))
+            if (value != default) {
+                LinkButton(stringResource(R.string.develop_reset), { set(default) }, Modifier.testTag("editor-reset"))
+            }
+            Text(text, style = Shashinki.type.lg, modifier = Modifier.padding(start = 8.dp).testTag("editor-value"))
+        }
         Slider(
-            value = strength,
-            onValueChange = { onStrength((it * 100).roundToInt() / 100f) },
-            enabled = ready,
-            valueRange = 0f..1f,
+            value = value,
+            onValueChange = ::set,
+            valueRange = range,
+            steps = steps,
+            enabled = enabled,
             colors = SliderDefaults.colors(
                 thumbColor = c.fg,
                 activeTrackColor = c.fg,
                 inactiveTrackColor = c.ruleStrong,
+                activeTickColor = Color.Transparent,
+                inactiveTickColor = Color.Transparent,
                 disabledThumbColor = c.dim,
                 disabledActiveTrackColor = c.dim,
                 disabledInactiveTrackColor = c.rule,
             ),
-            modifier = Modifier.fillMaxWidth().widthIn(max = 640.dp).semantics { contentDescription = strengthText }.testTag("editor-slider"),
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { contentDescription = label }
+                .testTag(
+                    when (tab) {
+                        EditorTab.STRENGTH -> "editor-slider"
+                        EditorTab.EXPOSURE -> "editor-exposure"
+                        EditorTab.WARMTH -> "editor-warmth"
+                        EditorTab.HIGHLIGHTS -> "editor-highlights"
+                    },
+                ),
         )
-        // The slider comes first: on a landscape phone it must stay in view.
-        Rule()
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Meta(stringResource(R.string.develop_look), Modifier.padding(end = 12.dp))
-            Text(lutName, style = Shashinki.type.md, modifier = Modifier.weight(1f).testTag("editor-lut"), maxLines = 1)
-            LinkButton(stringResource(R.string.develop_change_look), onChangeLut, Modifier.testTag("editor-change"))
+    }
+}
+
+/** The look (tap to choose another) and Export, or the export's progress while it runs. */
+@Composable
+private fun BottomRow(lutName: String, onChangeLut: () -> Unit, exporting: Float?, onExport: () -> Unit) {
+    val c = Shashinki.colors
+    Row(Modifier.fillMaxWidth().height(48.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(
+            Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .border(1.dp, c.ruleStrong, SquareShape)
+                .clickable(role = Role.Button, enabled = exporting == null, onClick = onChangeLut)
+                .padding(horizontal = 12.dp)
+                .testTag("editor-change"),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Meta(stringResource(R.string.develop_look))
+            Text(lutName, style = Shashinki.type.sm, maxLines = 1, modifier = Modifier.testTag("editor-lut"))
         }
-        Text(stringResource(R.string.develop_compare_hint), style = Shashinki.type.sm, color = c.muted)
-        Text(stringResource(R.string.develop_export_hint), style = Shashinki.type.sm, color = c.muted)
+        if (exporting != null) {
+            Column(Modifier.weight(1f).fillMaxHeight().testTag("editor-export-progress"), verticalArrangement = Arrangement.Center) {
+                Row {
+                    Meta(stringResource(R.string.develop_exporting), Modifier.weight(1f))
+                    Meta(stringResource(R.string.develop_percent, (exporting * 100).roundToInt()), color = c.fg)
+                }
+                ProgressLine(exporting, Modifier.padding(top = 6.dp))
+            }
+        } else {
+            InstrumentButton(
+                stringResource(R.string.develop_export_short),
+                onExport,
+                Modifier.weight(1f).fillMaxHeight().testTag("editor-export"),
+                style = ButtonStyle.Primary,
+            )
+        }
     }
 }
 

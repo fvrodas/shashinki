@@ -167,6 +167,7 @@ private fun ShootRoute(
             onChangeLut = { developVm.back() },
             onExport = export,
             onRaw = developVm::setRaw,
+            onEditorTab = developVm::setEditorTab,
         )
     }
     val presetText = presetMessageText()
