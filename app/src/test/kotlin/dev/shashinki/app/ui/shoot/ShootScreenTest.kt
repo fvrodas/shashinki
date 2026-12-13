@@ -167,6 +167,16 @@ class ShootScreenTest {
         rule.onNodeWithText(context.getString(R.string.shot_ok)).assertIsDisplayed()
     }
 
+    @Test
+    fun theLcdIsHiddenOnTheDarkRoomTab() {
+        show(ShootUiState(info, exposure()))
+        rule.onNodeWithTag("lcd").assertExists()
+        rule.onNodeWithTag("tab-DEVELOP").performClick()
+        rule.onNodeWithTag("lcd").assertDoesNotExist()
+        rule.onNodeWithTag("settings").assertIsDisplayed()
+        rule.onNodeWithTag("tab-CONTROL").performClick()
+        rule.onNodeWithTag("lcd").assertExists()
+    }
 
     @Test
     fun theHeaderHasSettingsButNoDisconnect() {

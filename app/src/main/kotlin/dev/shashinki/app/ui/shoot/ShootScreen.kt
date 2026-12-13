@@ -97,13 +97,13 @@ fun ShootScreen(
             Row(Modifier.fillMaxSize()) {
                 Rail(tab, state.intervalRunning, onSelect = { tab = it })
                 Column(Modifier.weight(1f).fillMaxHeight()) {
-                    Header(state, compact = true, backlight, { backlight = it }, onSettings)
+                    Header(state, compact = true, backlight, { backlight = it }, onSettings, showLcd = tab != ShootTab.DEVELOP)
                     body(Modifier.weight(1f).fillMaxWidth())
                 }
             }
         } else {
             Column(Modifier.fillMaxSize().imePadding()) {
-                Header(state, compact = false, backlight, { backlight = it }, onSettings)
+                Header(state, compact = false, backlight, { backlight = it }, onSettings, showLcd = tab != ShootTab.DEVELOP)
                 body(Modifier.weight(1f).fillMaxWidth())
                 TabBar(tab, state.intervalRunning, onSelect = { tab = it })
             }
@@ -160,13 +160,17 @@ private fun Header(
     backlight: Boolean,
     onBacklight: (Boolean) -> Unit,
     onSettings: () -> Unit,
+    /** The Dark Room tab hides the LCD: it is about the card's photos, not the camera's settings. */
+    showLcd: Boolean = true,
 ) {
     val c = Shashinki.colors
     val info = state.info
     AppBar(
         compact = compact,
         insetSides = if (compact) WindowInsetsSides.Top + WindowInsetsSides.End else WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
-        showWordmarkCompact = false,
+        // Landscape drops the wordmark for the LCD; without the LCD there is room for it again.
+        showWordmarkCompact = !showLcd,
+        showStatus = showLcd,
         actions = {
             // Disconnect lives in Settings, so a stray tap here can't end a session.
             IconKey(R.drawable.px_sliders, stringResource(R.string.settings), onSettings, Modifier.testTag("settings"))
@@ -174,7 +178,7 @@ private fun Header(
         subtitle = {
             // The model and the untested warning; the LCD below carries the live status.
             // In the one-line landscape header the LCD needs the room; only the warning stays.
-            if (!compact) Meta(info?.model ?: "", Modifier.weight(1f, fill = false).testTag("status"))
+            if (!compact || !showLcd) Meta(info?.model ?: "", Modifier.weight(1f, fill = false).testTag("status"))
             if (info != null && !info.verified && !info.demo) {
                 Meta(stringResource(R.string.untested_model), color = c.accent, modifier = Modifier.weight(1f, fill = false))
             }

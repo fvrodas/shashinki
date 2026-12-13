@@ -386,6 +386,8 @@ Threading: card reads run on the PTP IO thread like every transaction; decoding 
   toggles an amber backlight (saveable UI state). In landscape it shares the one-line header: the wordmark and model
   are hidden; the flags give way first if space is still short. The header's only action is Settings: Disconnect
   moved into the Settings sheet (formerly Eject in the header), so a stray tap can't end a session.
+  The Dark Room tab hides the LCD (it's about the card's photos, not the camera's settings); in landscape the wordmark
+  and model take its place.
 - **Adaptive layout:** below 600 dp, or in portrait, a bottom tab bar; from 600 dp in landscape a side rail, and each tab
   splits into two columns (exposure | shutter, setup | plan, countdown | progress, two-column log). Sheets slide in from
   the bottom in portrait and from the right in landscape.

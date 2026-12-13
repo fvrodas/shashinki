@@ -50,6 +50,8 @@ fun AppBar(
     subtitle: @Composable RowScope.() -> Unit = {},
     /** Whether the one-line [compact] header still shows the wordmark. */
     showWordmarkCompact: Boolean = true,
+    /** Whether to show [status] at all (the Dark Room tab hides the LCD). */
+    showStatus: Boolean = true,
     status: @Composable RowScope.() -> Unit,
 ) {
     Column(
@@ -66,7 +68,7 @@ fun AppBar(
                 // As in the design, landscape drops the wordmark to give the status (the LCD) room.
                 if (showWordmarkCompact) Wordmark()
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    status()
+                    if (showStatus) status()
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { subtitle() }
                 actions()
@@ -82,11 +84,13 @@ fun AppBar(
                     ) { subtitle() }
                     actions()
                 }
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 24.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                ) { status() }
+                if (showStatus) {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 24.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) { status() }
+                }
             }
         }
         Rule()
