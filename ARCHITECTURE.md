@@ -113,6 +113,8 @@ Tests (JVM) are in `ptp-core/src/test/kotlin/dev/shashinki/ptp/{CodecTest,Sessio
 | `LutApplier.kt` | Applies a `Lut` to ARGB pixels at a strength: tetrahedral 3D, baked 1D; thread-safe for row bands |
 | `FilmLooks.kt` | `FilmLook`: Portrait 400, Slide 50, Cine 500T, Mono 400, generated as 33³ tables (D46) |
 | `Tiff.kt` | `SparseBytes` (a file's loaded byte ranges), `Tiff` reader (both byte orders, relative base), `Ifd`, `TiffEntry`, `TiffException.Missing` naming the range to fetch |
+| `NefExif.kt` | Rebuilds an EXIF APP1 segment from a NEF's IFD0 + EXIF IFD (values relocated, NEF image tags left out, Nikon MakerNote kept unless it overflows 64 KB) for exports of the embedded preview |
+| `TiffWriter.kt` | Writes TIFFs in either byte order (blobs and IFDs in call order); used by `NefExif` and the demo camera's NEFs |
 | `NefLayout.kt` | `NefLayout.parse`: a NEF's thumbnail, embedded JPEG preview (size from its SOF), raw strip (compression, bits, CFA) and Nikon MakerNote fields; returns `NeedMore(offset, length)` until it has what it needs |
 | `JpegMetadata.kt` | JPEG segments: read `ExifData`, unlink the EXIF thumbnail, build EXIF and XMP APP1 segments, `splice` (D45) |
 
@@ -160,7 +162,7 @@ capture confirmed through split interrupt packets. `AndroidUsbIo`, permission an
 | `ui/shoot/Lcd.kt` | Camera-style header LCD and its `LcdReadout` formatting (D37) |
 | `ui/shoot/PresetsSheet.kt`, `ui/shoot/PresetsViewModel.kt` | Presets sheet (save form, saved and built-in lists, in-place delete confirm) |
 | `data/DemoCamera.kt` | Seam for the demo camera (`FakeCamera` factory); the app binds `RenderedDemoCamera` in `DemoModule` |
-| `data/develop/CardPhoto.kt` | A Develop grid tile; NEF+JPEG pairing; lone NEFs not developable (D40) |
+| `data/develop/CardPhoto.kt` | A Develop grid tile; NEF+JPEG pairing; lone NEFs developed from their embedded preview (`fromPreview`, D47); placeholders while details load (L1) |
 | `data/develop/PhotoLibrary.kt`, `data/develop/ByteLru.kt` | Card listing, thumbnails and originals in memory only (D44), paused during interval runs (D41), trimmed on `onTrimMemory`, dropped on disconnect |
 | `data/develop/RenderedDemoCamera.kt` | Demo card of rendered photos (Canvas → JPEG in memory) with D70-like EXIF and thumbnails |
 | `data/develop/Developer.kt` | `ImageDecoder` seam and `AndroidImageDecoder` (subsampled, upright previews; thumbnails) |
@@ -315,7 +317,10 @@ ConnectViewModel / ShootViewModel / IntervalViewModel ◄── collect ── r
   one GetObjectHandles shows placeholder tiles at once, then a loader reads each ObjectInfo (about 260 ms each on the
   D70 ✅) with the tiles on screen first; details are kept for the session, so a refresh reads only new handles.
   ObjectAdded puts a placeholder at the top at once, keeps thumbnails (~4 MB) and the last 3 originals in memory only, and clears on
-  disconnect (D44). While an interval runs it makes no card reads; cached data still serves, and added files are read
+  disconnect (D44). A lone NEF's "original" is its embedded JPEG preview: the library reads the NEF's 64 KB head,
+  then only the ranges `NefLayout` and `NefExif` ask for, downloads the preview's bytes (about 0.9 s on the D70,
+  against 6.3 s for the whole NEF) and splices in the rebuilt EXIF (D47). Without GetPartialObject it downloads the
+  whole NEF and slices it. While an interval runs it makes no card reads; cached data still serves, and added files are read
   when the run ends (D41). A download in progress stops after its chunk when a run starts.
 - `IntervalService` owns the run's lifetime: it calls `IntervalController.run(plan)` in its own scope, holds a partial
   wake lock bounded to plan total + 5 min, shows an ongoing notification (system chronometer countdown, camera battery,
@@ -492,13 +497,14 @@ It implements `Transport` + `EventSource` and emulates a D70 at the container le
 | D38 | Shutter uses Nikon 0xD100 (num/den) when the body offers it, and 0x500D otherwise; a 0x500D reading two speeds share is shown as both (`1/8000\|6400`) | 0x500D counts in 1/10000 s, so the D70 reports 1 at 1/8000 and 1/6400 and writes resolve to the slower speed; the D70 also offers 0xD100 with all 55 speeds exact (✅ raw dump). This reverses the plan's order (0x500D first) | Keeping 0x500D first and labelling shared values as the slower speed |
 
 | D39 | Card reads through `NikonCamera` with a `DownloadMethod` (PARTIAL: GetPartialObject 0x101B in 512 KB chunks; WHOLE: GetObject 0x1009) resolved at open | USB 1.1 transfers take seconds. Chunks let a capture interleave, allow cancellation between chunks, and give exact progress | Always GetObject (blocks the session for seconds); a streaming `Transport` API (a larger change to a blocking interface) |
-| D40 | The Develop tab develops JPEG objects only. A NEF+JPEG pair uses the JPEG; a NEF on its own is listed but disabled. `ObjectKind` classifies by format code and extension | Android can't decode NEF, and a RAW decoder has licence and size costs. Bodies may report NEF as 0x3000 | Developing the NEF's embedded preview (small on the D70; to be confirmed) |
+| D40 (superseded by D47) | The Develop tab develops JPEG objects only. A NEF+JPEG pair uses the JPEG; a NEF on its own is listed but disabled. `ObjectKind` classifies by format code and extension | Android can't decode NEF, and a RAW decoder has licence and size costs. Bodies may report NEF as 0x3000 | Developing the NEF's embedded preview (small on the D70; to be confirmed) |
 | D43 | New pure-Kotlin `develop-core` module for `.cube` parsing, LUT application, film looks and JPEG metadata splicing | JVM-testable, no Android, and it keeps image processing out of `ptp-core` (which is about PTP) | Putting it in `app` (Robolectric-only tests); in `ptp-core` (wrong responsibility) |
 | D45 | Export metadata: the original EXIF APP1 segment is spliced verbatim into the new JPEG, with IFD1 (the old thumbnail) unlinked; the LUT and strength go in an XMP segment | Keeps every camera tag, including the MakerNote, with no temp file and no EXIF rewriter | `ExifInterface.saveAttributes` (needs a file or descriptor and writes a temp file; a tag whitelist drops the MakerNote) |
 | D46 | Four built-in film looks generated in code under generic names (Portrait 400, Slide 50, Cine 500T, Mono 400) | Rule 8 (no third-party LUT files). Generic names avoid implying a film maker's endorsement or a measured emulation | Shipping downloaded film LUTs; naming them after film stocks |
 | D41 | Card reads pause during an interval run; photos already in memory stay editable | Keeps shots on schedule (the 500 ms late threshold); the session has no priorities | Allowing reads between shots (a GetObjectInfo burst or a chunk could still delay a shot) |
 | D44 | Photo data lives only in memory: thumbnail LRU (~4 MB), the last 3 originals, previews; all cleared on disconnect and trimmed under memory pressure. Only imported LUTs and the gallery export touch storage | Photos are read live from the camera; nothing goes stale or is left behind on the phone. Peak about 55 MB during an export | A disk cache in `cacheDir` (avoids re-downloads, but leaves copies and needs a "clear" setting) |
 | D42 | The strength slider's preview is the full-strength render drawn over the original at `alpha = strength`; the export applies the same blend per pixel (`LutApplier` strength) | The blend is linear in 8-bit sRGB, so the two agree within one level (tested); the slider never re-renders | Re-rendering on every slider change (janky at 1280 px); a GPU shader (API 33+ or GL plumbing) |
+| D47 (supersedes D40) | A lone NEF is developed from its embedded JPEG preview (full size, 3008×2000, on the D70 ✅), read by byte range with GetPartialObject; the NEF's EXIF is rebuilt into the preview (`NefExif`), keeping the MakerNote | Reuses the whole JPEG pipeline; reads about 1/7 of the file over USB 1.1; no raw decoder needed for full-size exports | Downloading the whole NEF for its preview; a raw decoder first (stage B, after the decision gate) |
 
 Add new decisions at the end. Don't rewrite old ones; mark them "superseded by D*n*".
 

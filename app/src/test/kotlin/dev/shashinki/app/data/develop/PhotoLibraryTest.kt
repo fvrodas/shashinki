@@ -23,6 +23,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Test
 import kotlin.test.assertContentEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -64,7 +65,9 @@ class PhotoLibraryTest {
         assertEquals(listOf("DSC_0003.NEF", "DSC_0002.JPG", "DSC_0001.JPG"), photos.map { it.filename })
         assertEquals(listOf(ObjectKind.RAW, ObjectKind.JPEG, ObjectKind.JPEG), photos.map { it.kind })
         assertEquals(listOf(false, true, false), photos.map { it.rawSibling })
-        assertEquals(listOf(false, true, true), photos.map { it.developable })
+        // A lone NEF is developable through its embedded preview (D47).
+        assertEquals(listOf(true, true, true), photos.map { it.developable })
+        assertEquals(listOf(true, false, false), photos.map { it.fromPreview })
     }
 
     @Test
@@ -94,7 +97,7 @@ class PhotoLibraryTest {
         val (fake, repo, lib) = setup()
         lib.ready()
         repeat(2) { repo.capture() }
-        val jpegs = lib.ready(5).photos.filter { it.developable }
+        val jpegs = lib.ready(5).photos.filter { it.kind == ObjectKind.JPEG }
         assertEquals(4, jpegs.size)
 
         val oldest = jpegs.last() // DSC_0001: 3 500 bytes in 4 chunks
@@ -190,7 +193,7 @@ class PhotoLibraryTest {
         val (_, repo, lib) = setup()
         lib.ready()
         repo.capture()
-        val jpegs = lib.ready(4).photos.filter { it.developable }
+        val jpegs = lib.ready(4).photos.filter { it.kind == ObjectKind.JPEG }
         jpegs.forEach { lib.download(it).last() }
         assertEquals(3, lib.heldOriginals)
         lib.editingKey = jpegs.first().key
@@ -268,5 +271,51 @@ class PhotoLibraryTest {
         lib.refresh()
         assertEquals("DSC_0004.JPG", lib.ready(4).photos.first().filename)
         assertEquals(infos + 1, fake.count(Ptp.OC_GET_OBJECT_INFO))
+    }
+
+    private fun nefLibrary(partial: Boolean = true): Triple<FakeCamera, CameraRepository, PhotoLibrary> {
+        val fake = link.plug()
+        fake.card.partialObjects = partial
+        fake.card.add(FakeObject("DSC_5055.NEF", Ptp.OFC_UNDEFINED, dev.shashinki.develop.TestNef.build(), captureDate = FakeObject.date(5)))
+        val repo = CameraRepository(link, testCameraConfig.copy(downloadChunk = 64 * 1024), scope)
+        return Triple(fake, repo, PhotoLibrary(repo, running, scope))
+    }
+
+    @Test
+    fun `a lone NEF downloads as its preview with the NEF's EXIF, reading only what it needs`() = runBlocking<Unit> {
+        link.config = testCameraConfig.copy(downloadChunk = 64 * 1024)
+        val (fake, _, lib) = nefLibrary()
+        val nef = lib.ready(1).photos.single()
+        assertTrue(nef.fromPreview)
+        val states = lib.download(nef).toList()
+        val jpeg = assertIs<DownloadState.Done>(states.last()).bytes
+        // Progress covers the 300 KB preview, not the 2.3 MB file.
+        assertEquals(dev.shashinki.develop.TestNef.PREVIEW_SIZE.toLong(), states.filterIsInstance<DownloadState.Progress>().last().total)
+        assertTrue(fake.objectBytesSent < 450_000, "read ${fake.objectBytesSent} B")
+        val exif = assertNotNull(dev.shashinki.develop.JpegMetadata.readExif(jpeg))
+        assertEquals("NIKON D70", exif.model)
+        assertEquals(400, exif.iso)
+        assertEquals("2026:12:07 23:05:38", exif.dateTimeOriginal)
+        // The pixels are the embedded preview's.
+        val preview = dev.shashinki.develop.fakeJpeg(3_008, 2_000, dev.shashinki.develop.TestNef.PREVIEW_SIZE)
+        assertContentEquals(preview.copyOfRange(preview.size - 1_000, preview.size), jpeg.copyOfRange(jpeg.size - 1_000, jpeg.size))
+        assertTrue(lib.isDownloaded(nef))
+    }
+
+    @Test
+    fun `without GetPartialObject the whole NEF is read and sliced`() = runBlocking<Unit> {
+        val (fake, _, lib) = nefLibrary(partial = false)
+        val nef = lib.ready(1).photos.single()
+        val jpeg = assertIs<DownloadState.Done>(lib.download(nef).last()).bytes
+        assertEquals("NIKON D70", dev.shashinki.develop.JpegMetadata.readExif(jpeg)?.model)
+        assertEquals(dev.shashinki.develop.TestNef.build().size.toLong(), fake.objectBytesSent)
+    }
+
+    @Test
+    fun `a file named NEF that isn't one fails cleanly`() = runBlocking<Unit> {
+        val (_, _, lib) = setup()
+        val fakeNef = lib.ready().photos.first { it.fromPreview } // pattern bytes, not a TIFF
+        assertFailsWith<RawException.NotNef> { lib.download(fakeNef).toList() }
+        assertFalse(lib.isDownloaded(fakeNef))
     }
 }

@@ -176,6 +176,18 @@ class CameraRepository @Inject constructor(
         guard { cam.download(handle, size).collect { emit(it) } }
     }
 
+    /** Whether the camera can send parts of a file (GetPartialObject), e.g. just a NEF's preview. */
+    val canReadRanges: Boolean get() = camera?.downloadMethod == DownloadMethod.PARTIAL
+
+    /** Downloads part of a file in chunks (see [NikonCamera.downloadRange]). */
+    fun downloadRange(handle: Long, offset: Long, length: Long): Flow<DownloadChunk> = flow {
+        val cam = connected()
+        guard { cam.downloadRange(handle, offset, length).collect { emit(it) } }
+    }
+
+    /** Reads part of a file into one array. */
+    suspend fun readRange(handle: Long, offset: Long, length: Long): ByteArray = guard { connected().readRange(handle, offset, length) }
+
     private fun connected(): NikonCamera = camera ?: throw PtpTransportException("camera disconnected")
 
     /**

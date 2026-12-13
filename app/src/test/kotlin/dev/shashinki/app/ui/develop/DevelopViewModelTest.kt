@@ -21,6 +21,7 @@ import dev.shashinki.develop.Lut
 import dev.shashinki.app.data.develop.LibraryState
 import dev.shashinki.app.data.develop.PhotoLibrary
 import dev.shashinki.app.data.testCameraConfig
+import dev.shashinki.ptp.nikon.ObjectKind
 import dev.shashinki.ptp.nikon.fake.FakeObject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -141,7 +142,7 @@ class DevelopViewModelTest {
 
     @Test
     fun `selecting a JPEG downloads it and opens the picker`() = runBlocking<Unit> {
-        val jpeg = photos().first { it.developable }
+        val jpeg = photos().first { it.kind == ObjectKind.JPEG }
         vm.select(jpeg)
         val s = await { it.step == DevelopStep.PICKER }
         assertEquals(jpeg, s.photo)
@@ -151,17 +152,32 @@ class DevelopViewModelTest {
     }
 
     @Test
-    fun `a lone NEF is not opened`() = runBlocking<Unit> {
-        val raw = photos().first { !it.developable }
+    fun `a file named NEF that isn't a NEF reports an error`() = runBlocking<Unit> {
+        val raw = photos().first { it.fromPreview } // pattern bytes in the fake card
         val message = async(start = CoroutineStart.UNDISPATCHED) { withTimeout(5_000) { vm.messages.first() } }
         vm.select(raw)
-        assertEquals(DevelopMessage.RawOnly, message.await())
+        assertIs<dev.shashinki.app.data.develop.RawException.NotNef>(assertIs<DevelopMessage.Failed>(message.await()).error)
         assertEquals(DevelopStep.LIBRARY, vm.state.value.step)
     }
 
     @Test
+    fun `a real NEF opens in the picker from its preview`() = runBlocking<Unit> {
+        link.cameras.getValue("d70").card.add(
+            FakeObject("DSC_5055.NEF", dev.shashinki.ptp.Ptp.OFC_UNDEFINED, dev.shashinki.develop.TestNef.build(), captureDate = FakeObject.date(99)),
+        )
+        library.refresh()
+        val nef = withTimeout(5_000) {
+            vm.state.first { s -> (s.library as? LibraryState.Ready)?.let { r -> r.pending == 0 && r.photos.any { it.filename == "DSC_5055.NEF" } } == true }
+        }.let { (it.library as LibraryState.Ready).photos.first { p -> p.filename == "DSC_5055.NEF" } }
+        vm.select(nef)
+        val s = await { it.step == DevelopStep.PICKER }
+        assertEquals(nef, s.photo)
+        assertEquals("NIKON D70", s.exif?.model)
+    }
+
+    @Test
     fun `back closes the photo and frees the original`() = runBlocking<Unit> {
-        vm.select(photos().first { it.developable })
+        vm.select(photos().first { it.kind == ObjectKind.JPEG })
         await { it.step == DevelopStep.PICKER }
         assertTrue(vm.back())
         val s = await { it.step == DevelopStep.LIBRARY }
@@ -177,7 +193,7 @@ class DevelopViewModelTest {
         link.config = testCameraConfig.copy(downloadChunk = 1)
         repo.disconnect()
         repo.retry()
-        val jpeg = photos().first { it.developable }
+        val jpeg = photos().first { it.kind == ObjectKind.JPEG }
         vm.select(jpeg)
         await { it.downloading != null && it.downloading!!.fraction > 0f }
         vm.cancelDownload()
@@ -188,7 +204,7 @@ class DevelopViewModelTest {
 
     @Test
     fun `downloads are refused during an interval run`() = runBlocking<Unit> {
-        val jpeg = photos().first { it.developable }
+        val jpeg = photos().first { it.kind == ObjectKind.JPEG }
         running.value = true
         await { it.paused }
         val message = async(start = CoroutineStart.UNDISPATCHED) { withTimeout(5_000) { vm.messages.first() } }
@@ -199,7 +215,7 @@ class DevelopViewModelTest {
 
     @Test
     fun `disconnecting returns to the grid`() = runBlocking<Unit> {
-        vm.select(photos().first { it.developable })
+        vm.select(photos().first { it.kind == ObjectKind.JPEG })
         await { it.step == DevelopStep.PICKER }
         repo.disconnect()
         val s = await { it.step == DevelopStep.LIBRARY && it.library == LibraryState.Idle }
@@ -209,7 +225,7 @@ class DevelopViewModelTest {
 
     @Test
     fun `a saved selection reopens after process death`() = runBlocking<Unit> {
-        val jpeg = photos().first { it.developable }
+        val jpeg = photos().first { it.kind == ObjectKind.JPEG }
         vm.select(jpeg)
         await { it.step == DevelopStep.PICKER }
         val saved = SavedStateHandle(mapOf("develop.photo" to jpeg.key))
@@ -224,7 +240,7 @@ class DevelopViewModelTest {
     }
 
     private suspend fun openPhoto() {
-        vm.select(photos().first { it.developable })
+        vm.select(photos().first { it.kind == ObjectKind.JPEG })
         await { it.step == DevelopStep.PICKER }
     }
 
@@ -294,7 +310,7 @@ class DevelopViewModelTest {
 
     @Test
     fun `the look and strength come back after process death`() = runBlocking<Unit> {
-        val jpeg = photos().first { it.developable }
+        val jpeg = photos().first { it.kind == ObjectKind.JPEG }
         val saved = SavedStateHandle(mapOf("develop.photo" to jpeg.key, "develop.lut" to FilmLook.MONO_400.id, "develop.strength" to 0.4f))
         val restored = DevelopViewModel(library, decoder, luts, exporter, scope, saved)
         try {

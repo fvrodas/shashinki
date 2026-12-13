@@ -13,6 +13,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -30,7 +31,7 @@ class RenderedDemoCameraTest {
             assertEquals(1, photos.count { it.kind == ObjectKind.RAW })
             assertEquals(1, photos.count { it.rawSibling })
 
-            val jpeg = photos.first { it.developable }
+            val jpeg = photos.first { it.kind == ObjectKind.JPEG }
             val bytes = cam.download(jpeg.handle, jpeg.size).toList().fold(ByteArray(0)) { acc, c -> acc + c.bytes }
             val bitmap = assertNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
             assertEquals(1200 to 800, bitmap.width to bitmap.height)
@@ -42,6 +43,15 @@ class RenderedDemoCameraTest {
             val thumb = assertNotNull(cam.thumbnail(jpeg.handle))
             val t = assertNotNull(BitmapFactory.decodeByteArray(thumb, 0, thumb.size))
             assertEquals(160 to 120, t.width to t.height)
+
+            // The lone NEF is a real NEF: its embedded preview is the full-size rendered scene.
+            val lone = photos.first { it.fromPreview }
+            val nef = cam.download(lone.handle, lone.size).toList().fold(ByteArray(0)) { acc, c -> acc + c.bytes }
+            val layout = assertIs<dev.shashinki.develop.NefParse.Parsed>(dev.shashinki.develop.NefLayout.parse(dev.shashinki.develop.SparseBytes.of(nef))).layout
+            val preview = assertNotNull(layout.preview)
+            val p = assertNotNull(BitmapFactory.decodeByteArray(nef, preview.dataOffset.toInt(), preview.dataLength.toInt()))
+            assertEquals(1200 to 800, p.width to p.height)
+            assertEquals("NIKON D70", assertNotNull(dev.shashinki.develop.NefExif.app1(dev.shashinki.develop.SparseBytes.of(nef))).let { JpegMetadata.readExifSegment(it)?.model })
 
             // A shot renders a new photo with the current exposure.
             fake.iso = 800

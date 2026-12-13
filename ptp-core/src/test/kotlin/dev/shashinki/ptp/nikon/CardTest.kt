@@ -87,7 +87,7 @@ class CardTest {
 
     @Test
     fun `no card without storage ops comes from the handle listing`() =
-        withCard(FakeCamera(card()).apply { cardInserted = false; storageOps = false }) { cam, _ ->
+        withCard<Unit>(FakeCamera(card()).apply { cardInserted = false; storageOps = false }) { cam, _ ->
             assertFailsWith<CardException.NoCard> { cam.listObjects() }
         }
 

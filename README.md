@@ -9,7 +9,8 @@ The phone is the USB host; plug the camera in with an OTG cable.
   (foreground service + wake lock) and stops cleanly from the app or the notification
 - **Session log** of every shot, single or interval
 - **Develop**: browse the photos on the camera's card, apply a `.cube` LUT (four built-in film-era looks, or your own)
-  with a strength slider, and export a full-size JPEG to the gallery with the camera's EXIF. Photos are read straight
+  with a strength slider, and export a full-size JPEG to the gallery with the camera's EXIF. NEFs are developed from
+  the full-size preview the camera stores inside them, reading only that part of the file. Photos are read straight
   from the camera and kept in memory only; nothing but the export is written to the phone
 - **Demo mode** with an emulated D70, so you can try everything without a camera
 
@@ -63,7 +64,8 @@ Taken on a Pixel 6a emulator with the demo camera.
 2. Connect the camera with a USB OTG adapter and turn it on. Android offers to open Shashinki and grants USB access.
 3. Use the mode dial as usual: aperture is editable in A/M, shutter in S/M, ISO in P/S/A/M. Locked rows say why.
 4. To develop a photo, open **Develop**, pick a JPEG (shoot RAW+JPEG if you also want NEFs), choose a look or tap
-   **Import .cube**, set the strength and tap **Export to gallery**. The file lands in `Pictures/Shashinki`.
+   **Import .cube**, set the strength and tap **Export to gallery**. A NEF on its own is developed from the camera's
+   preview inside it. The file lands in `Pictures/Shashinki`.
 5. For long timelapses, both batteries drain. The app warns when the camera battery is below 20%. A powered OTG
    Y-cable helps.
 

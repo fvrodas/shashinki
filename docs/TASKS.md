@@ -154,7 +154,9 @@ Plan: `docs/DEVELOP_PLAN.md` §7. Stage A first; stage B only after the decision
   - [x] Manual: probed a D70 NEF (fw V2.00): full-size 3008×2000 preview, BGGR 12-bit raw, no WB_RBLevels; recorded in `docs/PROTOCOL.md`
 - [x] L1 Progressive card listing: 133 files took 34 s on the D70; now handles first (placeholders at once), ObjectInfo in the background, visible first
   - [ ] Manual (D70): time to first tiles and to a complete listing on the 133-file card
-- [ ] R2 Develop lone NEFs from the embedded preview (byte-range reads, rebuilt EXIF)
+- [x] R2 Develop lone NEFs from the embedded preview (byte-range reads, rebuilt EXIF)
+  - Verified on the Pixel 6a emulator: the demo's NEF opens from its preview, exports with D70 EXIF and the MakerNote
+  - [ ] Manual (D70): open and export a NEF from the 133-file card; time the preview download
 - [ ] Decision gate: stop after stage A, or decode raw
 - [ ] R3 Download the raw strip
 - [ ] R4 Nikon compressed NEF decompression

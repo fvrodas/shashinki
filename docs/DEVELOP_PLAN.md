@@ -7,7 +7,7 @@ camera's metadata.
 
 > **Status:** M1–M9 implemented on branch `ft/develop`, one commit per milestone. Pending: the D70 hardware checks
 > (M2, M9) and an export on an Android 8–9 device (M8). See `docs/TASKS.md`. Part 2 (RAW, §7): R1 done and run on
-> the D70 (full-size preview, §7.1); L1 (listing speed) done; next R2.
+> the D70 (full-size preview, §7.1); L1 (listing speed) and R2 (NEFs from their preview) done; next the decision gate (§7.3).
 
 This plan follows the repo's conventions: `AGENTS.md` hard rules, the `ARCHITECTURE.md` decisions and the task style of
 `docs/TASKS.md`. Each milestone below is one branch (or one group of commits), can be tested on its own, and ends in a
@@ -557,18 +557,18 @@ synthetic NEF-shaped file (IFD0 thumbnail, SubIFD preview JPEG, SubIFD raw strip
 
 **Goal:** a NEF on its own opens in the picker and exports like a JPEG.
 
-- [ ] R2.1 `NikonCamera` / `PhotoLibrary`: `downloadRange(handle, offset, length)` (GetPartialObject), and
+- [x] R2.1 `NikonCamera` / `PhotoLibrary`: `downloadRange(handle, offset, length)` (GetPartialObject), and
       `previewOf(photo)`. It reads the head (64 KB, then more if `NeedMore`), then only the preview's byte range.
       With the WHOLE download method it falls back to the whole file and slices it in memory.
-- [ ] R2.2 `CardPhoto`: a lone NEF becomes developable from its preview (`source = PREVIEW`). The badge stays `RAW`,
+- [x] R2.2 `CardPhoto`: a lone NEF becomes developable from its preview (`source = PREVIEW`). The badge stays `RAW`,
       and the photo header says "camera preview".
-- [ ] R2.3 EXIF for the export: the preview has no EXIF of its own, so the NEF's EXIF (IFD0 + EXIF IFD + MakerNote)
+- [x] R2.3 EXIF for the export: the preview has no EXIF of its own, so the NEF's EXIF (IFD0 + EXIF IFD + MakerNote)
       is rebuilt as an APP1 segment from the TIFF. Tags whose offsets point into the TIFF must be relocated, so
-      `JpegMetadata` gains a writer that copies IFD entries with their values. If the MakerNote can't be relocated
-      safely, it is left out, and that is documented.
+      `JpegMetadata` gains a writer that copies IFD entries with their values. The Nikon MakerNote is copied as is
+      (its offsets are relative to itself); it is dropped only if the segment would exceed 64 KB.
 - [x] R2.4 Not needed: the D70's preview is full size (3008×2000). Other bodies with a smaller preview would cap the
       export at its size, and the editor would say so.
-- [ ] R2.5 Docs: D40 superseded by D47 (below); `PROTOCOL.md`; `ARCHITECTURE.md`; the AGENTS scope line.
+- [x] R2.5 Docs: D40 superseded by D47 (below); `PROTOCOL.md`; `ARCHITECTURE.md`; the AGENTS scope line.
 
 Tests: preview extraction from a synthetic NEF via a `FakeCard` object, with partial reads only (count the bytes
 read in `FakeCamera`); the WHOLE fallback; the rebuilt EXIF round-trips Make, Model, exposure, date and Orientation.

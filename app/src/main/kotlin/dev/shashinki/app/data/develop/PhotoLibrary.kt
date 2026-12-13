@@ -5,6 +5,12 @@ import dev.shashinki.app.data.ApplicationScope
 import dev.shashinki.app.data.CameraRepository
 import dev.shashinki.app.data.CameraState
 import dev.shashinki.app.data.IntervalController
+import dev.shashinki.develop.JpegMetadata
+import dev.shashinki.develop.NefExif
+import dev.shashinki.develop.NefLayout
+import dev.shashinki.develop.NefParse
+import dev.shashinki.develop.SparseBytes
+import dev.shashinki.develop.TiffException
 import dev.shashinki.ptp.nikon.CardException
 import dev.shashinki.ptp.nikon.CardObject
 import dev.shashinki.ptp.nikon.ObjectKind
@@ -62,6 +68,15 @@ sealed interface DownloadState {
 
     /** The whole original JPEG, in memory. */
     class Done(val bytes: ByteArray) : DownloadState
+}
+
+/** Why a NEF couldn't be developed from its preview. */
+sealed class RawException(message: String) : Exception(message) {
+    /** The file isn't a NEF the app can read. */
+    class NotNef(reason: String) : RawException("not a readable NEF: $reason")
+
+    /** The NEF has no embedded JPEG preview. */
+    class NoPreview(name: String) : RawException("$name has no embedded preview")
 }
 
 /** Card reads are paused while an interval runs (D41). */
@@ -205,6 +220,9 @@ class PhotoLibrary(
      * kept, so going back and forth doesn't download again. Cancelling the collector drops the
      * partial buffer. If an interval starts meanwhile, the download stops with
      * [LibraryPausedException] after the chunk in flight.
+     *
+     * For a lone NEF the "original" is its embedded JPEG preview with the NEF's EXIF (D47): only
+     * the NEF's head and the preview's bytes are read when the camera offers GetPartialObject.
      */
     fun download(photo: CardPhoto): Flow<DownloadState> = flow {
         originals[photo.key]?.let {
@@ -212,6 +230,14 @@ class PhotoLibrary(
             return@flow
         }
         if (paused.value) throw LibraryPausedException()
+        val progress: suspend (Long, Long) -> Unit = { received, total -> emit(DownloadState.Progress(received, total)) }
+        val bytes = if (photo.kind == ObjectKind.RAW) nefPreview(photo, progress) else whole(photo, progress)
+        originals.put(photo.key, bytes)
+        emit(DownloadState.Done(bytes))
+    }
+
+    /** The whole file. */
+    private suspend fun whole(photo: CardPhoto, progress: suspend (Long, Long) -> Unit): ByteArray {
         var buf = ByteArray(photo.size.coerceIn(0, Int.MAX_VALUE.toLong()).toInt())
         var received = 0L
         repository.download(photo.handle, photo.size).collect { chunk ->
@@ -220,12 +246,75 @@ class PhotoLibrary(
             if (total > buf.size) buf = buf.copyOf(total.toInt())
             chunk.bytes.copyInto(buf, chunk.offset.toInt())
             received = maxOf(received, end)
-            emit(DownloadState.Progress(received, total))
+            progress(received, total)
             if (paused.value && received < total) throw LibraryPausedException()
         }
-        if (received < buf.size) buf = buf.copyOf(received.toInt())
-        originals.put(photo.key, buf)
-        emit(DownloadState.Done(buf))
+        return if (received < buf.size) buf.copyOf(received.toInt()) else buf
+    }
+
+    /**
+     * A NEF's embedded preview as a JPEG with the NEF's EXIF. Reads the head, then only the ranges
+     * the TIFF structure points at; progress covers the preview. Without GetPartialObject the whole
+     * NEF is downloaded and sliced in memory.
+     */
+    private suspend fun nefPreview(photo: CardPhoto, progress: suspend (Long, Long) -> Unit): ByteArray {
+        val size = photo.size
+        val source = if (repository.canReadRanges) {
+            SparseBytes(size).also { it.add(0, repository.readRange(photo.handle, 0, minOf(NEF_HEAD, size))) }
+        } else {
+            SparseBytes.of(whole(photo, progress))
+        }
+        suspend fun load(offset: Long, length: Int) {
+            if (paused.value) throw LibraryPausedException()
+            val want = minOf(maxOf(length.toLong(), NEF_MIN_FETCH), size - offset)
+            source.add(offset, repository.readRange(photo.handle, offset, want))
+        }
+
+        var parsed = NefLayout.parse(source)
+        var rounds = 0
+        while (parsed is NefParse.NeedMore) {
+            if (++rounds > NEF_MAX_ROUNDS) throw RawException.NotNef("too many reads")
+            load(parsed.offset, parsed.length)
+            parsed = NefLayout.parse(source)
+        }
+        val layout = when (parsed) {
+            is NefParse.Parsed -> parsed.layout
+            is NefParse.Invalid -> throw RawException.NotNef(parsed.reason)
+            is NefParse.NeedMore -> error("unreachable")
+        }
+        val preview = layout.preview ?: throw RawException.NoPreview(photo.filename)
+        val length = preview.dataLength
+        if (!source.has(preview.dataOffset, length.toInt())) {
+            repository.downloadRange(photo.handle, preview.dataOffset, length).collect { c ->
+                source.add(preview.dataOffset + c.offset, c.bytes)
+                val received = c.offset + c.bytes.size
+                progress(received, length)
+                if (paused.value && received < length) throw LibraryPausedException()
+            }
+        } else {
+            progress(length, length)
+        }
+        val jpeg = source.bytes(preview.dataOffset, length.toInt())
+
+        var exif: ByteArray? = null
+        rounds = 0
+        while (rounds++ < NEF_MAX_ROUNDS) {
+            try {
+                exif = NefExif.app1(source)
+                break
+            } catch (e: TiffException.Missing) {
+                load(e.offset, e.length)
+            } catch (_: TiffException.Malformed) {
+                break // a preview without camera details is still a photo
+            }
+        }
+        return exif?.let {
+            try {
+                JpegMetadata.splice(jpeg, it)
+            } catch (_: IllegalArgumentException) {
+                throw RawException.NoPreview(photo.filename)
+            }
+        } ?: jpeg
     }
 
     /**
@@ -335,5 +424,10 @@ class PhotoLibrary(
 
         /** Originals kept in memory (~3 MB each from a D70). */
         const val ORIGINALS = 3
+
+        /** A NEF's first read: its IFDs and EXIF sit in the first 35 KB on the D70 ✅. */
+        private const val NEF_HEAD = 64L * 1024
+        private const val NEF_MIN_FETCH = 16L * 1024
+        private const val NEF_MAX_ROUNDS = 24
     }
 }

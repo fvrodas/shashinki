@@ -6,7 +6,7 @@ import dev.shashinki.ptp.nikon.ObjectKind
 
 /**
  * One tile in the Develop grid. A NEF+JPEG pair is one tile for the JPEG ([rawSibling] set); a NEF
- * on its own is a tile that can't be developed (D40). Other files (movies, sidecars) are left out.
+ * on its own is developed from its embedded preview (D47). Other files (movies, sidecars) are left out.
  */
 data class CardPhoto(
     /** The object shown and downloaded: the JPEG for a pair. */
@@ -27,8 +27,11 @@ data class CardPhoto(
 ) {
     val captured: PtpDateTime? get() = PtpDateTime.parse(captureDate)
 
-    /** Only JPEGs can be developed. */
-    val developable: Boolean get() = loaded && kind == ObjectKind.JPEG
+    /** JPEGs, and lone NEFs through their embedded preview (D47). */
+    val developable: Boolean get() = loaded && (kind == ObjectKind.JPEG || kind == ObjectKind.RAW)
+
+    /** Developed from a NEF's embedded preview rather than a camera JPEG. */
+    val fromPreview: Boolean get() = loaded && kind == ObjectKind.RAW
 
     /** Cache key: handles can be reused, so the size and date are part of it. */
     val key: String get() = if (loaded) "$handle:$size:$captureDate" else "$handle:pending"

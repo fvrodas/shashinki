@@ -257,7 +257,7 @@ private fun PhotoTile(
     val time = photo.captured?.let(::clock) ?: ""
     val description = stringResource(
         when {
-            !photo.developable -> R.string.develop_photo_description_raw
+            photo.fromPreview -> R.string.develop_photo_description_raw
             photo.rawSibling -> R.string.develop_photo_description_pair
             else -> R.string.develop_photo_description
         },
@@ -292,7 +292,7 @@ private fun PhotoTile(
                 PxIcon(R.drawable.px_image, tint = c.dim)
             }
             when {
-                !photo.developable -> Badge(stringResource(R.string.develop_badge_raw), accent = true)
+                photo.fromPreview -> Badge(stringResource(R.string.develop_badge_raw), accent = false)
                 photo.rawSibling -> Badge(stringResource(R.string.develop_badge_pair), accent = false)
             }
         }
@@ -379,6 +379,9 @@ internal fun PhotoHeader(state: DevelopUiState, onBack: () -> Unit) {
             Meta(photo.captured?.let(::clock) ?: "")
         }
         exifLine(state)?.let { Text(it, style = Shashinki.type.sm, color = c.muted, modifier = Modifier.padding(top = 4.dp)) }
+        if (photo.fromPreview) {
+            Text(stringResource(R.string.develop_from_preview), style = Shashinki.type.sm, color = c.muted, modifier = Modifier.testTag("develop-from-preview"))
+        }
         Rule(Modifier.padding(top = 8.dp))
     }
 }

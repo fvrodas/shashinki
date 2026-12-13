@@ -250,7 +250,7 @@
     <string name="develop_cancel">Cancel</string>
     <string name="develop_back">Back</string>
     <string name="develop_photo_description">%1$s, %2$s</string>
-    <string name="develop_photo_description_raw">%1$s, %2$s, RAW, can\'t be developed</string>
+    <string name="develop_photo_description_raw">%1$s, %2$s, RAW, developed from its camera preview</string>
     <string name="develop_photo_description_pair">%1$s, %2$s, RAW and JPEG</string>
     <string name="develop_luts">Looks</string>
     <string name="develop_original">Original</string>
@@ -294,4 +294,6 @@
     <string name="error_export_failed">Couldn\'t save the photo</string>
     <string name="develop_reading">Reading %1$d of %2$d</string>
     <string name="develop_pending">Reading this photo\'s details</string>
+    <string name="develop_from_preview">RAW: developed from the camera\'s full-size preview inside the NEF</string>
+    <string name="error_nef_preview">This NEF has no preview the phone can use</string>
 </resources>

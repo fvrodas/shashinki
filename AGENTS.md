@@ -17,8 +17,11 @@ v1 scope:
 Added after v1: a **Develop** tab that reads photos from the card (read-only), applies `.cube` LUTs and exports JPEGs to
 the gallery. Plan and milestones: [`docs/DEVELOP_PLAN.md`](docs/DEVELOP_PLAN.md). Photo data stays in memory (D44).
 
-Out of scope: tone-curve upload, live view, Bulb exposures, non-Nikon cameras, RAW (NEF) development, deleting or
-writing objects on the card.
+Lone NEFs are developed from their embedded JPEG preview (D47). Decoding the raw data itself is stage B of the RAW
+plan (`docs/DEVELOP_PLAN.md` §7), after a decision gate.
+
+Out of scope: tone-curve upload, live view, Bulb exposures, non-Nikon cameras, deleting or writing objects on the
+card.
 Don't add these without being asked. Leave room for them (see `ARCHITECTURE.md` §9).
 
 The reference camera is a **Nikon D70 (fw V2.00, PID 0x0406)**. Every protocol fact marked ✅ in the plan was verified on it.
@@ -36,7 +39,7 @@ Update this section when a milestone lands. The task list per milestone is in [`
 - **M5 polish: done** (merged into `main`). Two-pane layout, settings, app icon, release signing, README.
 - **Redesign** (branch `redesign`): dark instrument theme with Departure Mono, Control / Interval / Log tabs, session log. See `docs/TASKS.md`.
 - **Presets** (branch `ft/presets`): save, apply and delete exposure/interval presets; built-ins shown only if the camera supports them; camera-style header LCD with frames left (GetStorageInfo). See `docs/TASKS.md`.
-- **Develop** (branch `ft/develop`): see `docs/DEVELOP_PLAN.md`. M1 (`ptp-core` card objects), M2 (transfer tests, card probe in Camera details) and M5a (`develop-core` LUT engine) M3 (`PhotoLibrary`, in memory; rendered demo card) M4 (Develop tab and grid) M5b (LUT library), M6 (LUT picker), M7 (editor), M8 (export to the gallery) and M9 (polish, docs) done; hardware checks pending. RAW part 2 (`DEVELOP_PLAN.md` §7): R1 (NEF probe, run on the D70) and L1 (progressive listing) done.
+- **Develop** (branch `ft/develop`): see `docs/DEVELOP_PLAN.md`. M1 (`ptp-core` card objects), M2 (transfer tests, card probe in Camera details) and M5a (`develop-core` LUT engine) M3 (`PhotoLibrary`, in memory; rendered demo card) M4 (Develop tab and grid) M5b (LUT library), M6 (LUT picker), M7 (editor), M8 (export to the gallery) and M9 (polish, docs) done; hardware checks pending. RAW part 2 (`DEVELOP_PLAN.md` §7): R1 (NEF probe, run on the D70), L1 (progressive listing) and R2 (NEFs from their preview) done; next the decision gate.
 - Outstanding: the hardware checklist (plan §10.3) on a real D70.
 
 ## Sources of truth

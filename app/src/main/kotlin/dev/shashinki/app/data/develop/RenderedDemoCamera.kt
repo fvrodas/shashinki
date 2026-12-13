@@ -14,6 +14,7 @@ import dev.shashinki.app.data.DemoCamera
 import dev.shashinki.develop.ExifData
 import dev.shashinki.develop.JpegMetadata
 import dev.shashinki.develop.Rational
+import dev.shashinki.develop.TiffWriter
 import dev.shashinki.ptp.nikon.fake.FakeCamera
 import dev.shashinki.ptp.nikon.fake.FakeCard
 import dev.shashinki.ptp.nikon.fake.FakeObject
@@ -41,13 +42,13 @@ class RenderedDemoCamera @Inject constructor() : DemoCamera {
             val name = "DSC_%04d".format(i + 1)
             if (i == scenes.lastIndex) {
                 // A NEF+JPEG pair.
-                card.add(FakeObject.nef("$name.NEF", ptpDate(shotTime), size = 40_000).withThumb(scene))
+                card.add(nef("$name.NEF", scene, shotTime, camera))
             }
             card.add(photo("$name.JPG", scene, shotTime, camera))
         }
         // A NEF on its own: listed but not developable.
         val rawOnly = start.plusMinutes(scenes.size * 7L)
-        card.add(FakeObject.nef("DSC_%04d.NEF".format(scenes.size + 1), ptpDate(rawOnly), size = 40_000).withThumb(Scene.DUSK))
+        card.add(nef("DSC_%04d.NEF".format(scenes.size + 1), Scene.DUSK, rawOnly, camera))
         card.shotFactory = { n -> photo("DSC_%04d.JPG".format(n), scenes[n % scenes.size], LocalDateTime.now(), camera) }
         return camera
     }
@@ -81,12 +82,72 @@ class RenderedDemoCamera @Inject constructor() : DemoCamera {
         )
     }
 
-    private fun FakeObject.withThumb(scene: Scene): FakeObject {
-        val bitmap = createBitmap(WIDTH / 4, HEIGHT / 4)
-        scene.draw(Canvas(bitmap), bitmap.width.toFloat(), bitmap.height.toFloat())
-        val thumb = thumbnail(bitmap)
+    /**
+     * A NEF shaped like a D70's (✅ layout from the probe): big-endian TIFF, IFD0 with a 160×120 RGB
+     * thumbnail, a SubIFD with the full-size JPEG preview and one with a (filler) raw strip, and an
+     * EXIF IFD with a Nikon type-3 MakerNote. Lets the demo develop a lone NEF from its preview.
+     */
+    private fun nef(name: String, scene: Scene, time: LocalDateTime, camera: FakeCamera): FakeObject {
+        val bitmap = createBitmap(WIDTH, HEIGHT)
+        scene.draw(Canvas(bitmap), WIDTH.toFloat(), HEIGHT.toFloat())
+        val preview = jpeg(bitmap, 75)
+        val thumbJpeg = thumbnail(bitmap)
+        val small = createBitmap(160, 120).also { Canvas(it).drawBitmap(bitmap.scale(160, 120), 0f, 0f, null) }
+        val px = IntArray(160 * 120).also { small.getPixels(it, 0, 160, 0, 0, 160, 120) }
+        val rgb = ByteArray(px.size * 3).also { b ->
+            px.forEachIndexed { i, p ->
+                b[i * 3] = (p shr 16).toByte()
+                b[i * 3 + 1] = (p shr 8).toByte()
+                b[i * 3 + 2] = p.toByte()
+            }
+        }
+        small.recycle()
         bitmap.recycle()
-        return FakeObject(filename, format, data, thumb, captureDate, width, height)
+        val raw = ByteArray(DEMO_RAW_BYTES) { (it * 31).toByte() }
+        // Two passes: the IFDs come first in the file but point at data written after them.
+        var at = mapOf("thumb" to 0L, "preview" to 0L, "raw" to 0L)
+        var bytes = ByteArray(0)
+        repeat(2) {
+            val w = TiffWriter(big = true)
+            val makerNote = TiffWriter(big = true).run {
+                val ifd = ifd(listOf(short(0x0093, 1)))
+                byteArrayOf('N'.code.toByte(), 'i'.code.toByte(), 'k'.code.toByte(), 'o'.code.toByte(), 'n'.code.toByte(), 0, 2, 0x10, 0, 0) + finish(ifd)
+            }
+            val exif = w.ifd(
+                listOf(
+                    w.undefined(0x927C, makerNote), w.short(0x8827, camera.iso.toInt()),
+                    w.rational(0x829A, Rational(camera.shutter, 10_000)), w.rational(0x829D, Rational(camera.fNumber, 100)),
+                    w.ascii(0x9003, exifDate(time)),
+                ),
+            )
+            val sub1 = w.ifd(listOf(w.long(0x00FE, 1), w.short(0x0103, 6), w.long(0x0201, at.getValue("preview")), w.long(0x0202, preview.size.toLong())))
+            val sub2 = w.ifd(
+                listOf(
+                    w.long(0x00FE, 0), w.long(0x0100, 3_040), w.long(0x0101, 2_014), w.short(0x0102, 12), w.short(0x0103, 34_713),
+                    w.long(0x0111, at.getValue("raw")), w.long(0x0117, raw.size.toLong()), w.short(0x828D, 2, 2), w.byte(0x828E, 2, 1, 1, 0),
+                ),
+            )
+            val ifd0 = w.ifd(
+                listOf(
+                    w.long(0x00FE, 1), w.short(0x0100, 160), w.short(0x0101, 120), w.short(0x0102, 8, 8, 8), w.short(0x0103, 1),
+                    w.ascii(0x010F, "NIKON CORPORATION"), w.ascii(0x0110, "NIKON D70"), w.short(0x0112, 1),
+                    w.ascii(0x0132, exifDate(time)), w.ascii(0x0131, "Shashinki demo"),
+                    w.long(0x0111, at.getValue("thumb")), w.long(0x0117, rgb.size.toLong()),
+                    w.long(0x014A, sub1, sub2), w.long(0x8769, exif),
+                ),
+            )
+            at = mapOf("thumb" to w.blob(rgb), "preview" to w.blob(preview), "raw" to w.blob(raw))
+            bytes = w.finish(ifd0)
+        }
+        return FakeObject(
+            filename = name,
+            format = dev.shashinki.ptp.Ptp.OFC_UNDEFINED, // as the D70 reports NEF ✅
+            data = bytes,
+            thumb = thumbJpeg,
+            captureDate = ptpDate(time),
+            width = 3_040,
+            height = 2_014,
+        )
     }
 
     /** 160×120 like a D70 thumbnail: the 3:2 frame letterboxed on black. */
@@ -196,6 +257,9 @@ class RenderedDemoCamera @Inject constructor() : DemoCamera {
     private companion object {
         const val WIDTH = 1200
         const val DEMO_INFO_DELAY_MS = 80L
+
+        /** Filler for the demo NEFs' raw strip; only its position matters. */
+        const val DEMO_RAW_BYTES = 200_000
         const val HEIGHT = 800
         val PTP_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss")
         val EXIF_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss")
