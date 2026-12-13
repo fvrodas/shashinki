@@ -171,4 +171,14 @@ class DevelopTabTest {
         rule.onNodeWithTag("editor-change").performClick()
         assertEquals(1, changes)
     }
+
+    @Test
+    fun `placeholders show while details are read, and can't be opened`() {
+        val pending = CardPhoto.pending(0x2001)
+        show(DevelopUiState(LibraryState.Ready(listOf(pending, jpeg), pending = 1)))
+        rule.onNodeWithTag("develop-reading").assertIsDisplayed()
+        rule.onNodeWithText("READING 1 OF 2").assertIsDisplayed()
+        rule.onNodeWithTag("pending-${0x2001}").performClick()
+        assertEquals(emptyList(), selected)
+    }
 }

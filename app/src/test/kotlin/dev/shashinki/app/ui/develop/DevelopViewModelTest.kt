@@ -136,7 +136,8 @@ class DevelopViewModelTest {
 
     private suspend fun await(predicate: (DevelopUiState) -> Boolean) = withTimeout(5_000) { vm.state.first(predicate) }
 
-    private suspend fun photos() = (await { it.library is LibraryState.Ready }.library as LibraryState.Ready).photos
+    private suspend fun photos() =
+        (await { (it.library as? LibraryState.Ready)?.pending == 0 }.library as LibraryState.Ready).photos
 
     @Test
     fun `selecting a JPEG downloads it and opens the picker`() = runBlocking<Unit> {

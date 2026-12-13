@@ -158,6 +158,9 @@ class CameraRepository @Inject constructor(
     /** Lists the card's files, newest first. Throws [CardException]s for the caller to show. */
     suspend fun listObjects(): List<CardObject> = guard { connected().listObjects() }
 
+    /** The card's object handles (one request; folders included). */
+    suspend fun objectHandles(): List<Long> = guard { connected().objectHandles() }
+
     /** One file's ObjectInfo. */
     suspend fun objectInfo(handle: Long): CardObject = guard { CardObject(handle, connected().objectInfo(handle)) }
 

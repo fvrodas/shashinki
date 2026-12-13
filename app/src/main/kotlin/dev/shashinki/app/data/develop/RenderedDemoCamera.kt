@@ -34,7 +34,8 @@ class RenderedDemoCamera @Inject constructor() : DemoCamera {
         val start = LocalDateTime.now().minusHours(2)
         val scenes = Scene.entries
         val card = FakeCard()
-        val camera = FakeCamera(card)
+        // A little of a real body's per-file cost (the D70 takes ~260 ms), so progressive listing shows.
+        val camera = FakeCamera(card).apply { objectInfoDelayMs = DEMO_INFO_DELAY_MS }
         scenes.forEachIndexed { i, scene ->
             val shotTime = start.plusMinutes(i * 7L)
             val name = "DSC_%04d".format(i + 1)
@@ -194,6 +195,7 @@ class RenderedDemoCamera @Inject constructor() : DemoCamera {
 
     private companion object {
         const val WIDTH = 1200
+        const val DEMO_INFO_DELAY_MS = 80L
         const val HEIGHT = 800
         val PTP_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss")
         val EXIF_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss")

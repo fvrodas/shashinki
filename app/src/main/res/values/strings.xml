@@ -292,4 +292,6 @@
     <string name="error_export_space">The phone\'s storage is full</string>
     <string name="error_export_permission">Storage permission is needed to save to the gallery</string>
     <string name="error_export_failed">Couldn\'t save the photo</string>
+    <string name="develop_reading">Reading %1$d of %2$d</string>
+    <string name="develop_pending">Reading this photo\'s details</string>
 </resources>

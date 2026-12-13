@@ -152,7 +152,8 @@ Plan: `docs/DEVELOP_PLAN.md` §7. Stage A first; stage B only after the decision
 
 - [x] R1 NEF probe: `Tiff` reader, `NefLayout`, NEF section in Camera details → Card
   - [x] Manual: probed a D70 NEF (fw V2.00): full-size 3008×2000 preview, BGGR 12-bit raw, no WB_RBLevels; recorded in `docs/PROTOCOL.md`
-- [ ] L1 Progressive card listing: 133 files took 34 s on the D70 (handles first, ObjectInfo in pages, visible first)
+- [x] L1 Progressive card listing: 133 files took 34 s on the D70; now handles first (placeholders at once), ObjectInfo in the background, visible first
+  - [ ] Manual (D70): time to first tiles and to a complete listing on the 133-file card
 - [ ] R2 Develop lone NEFs from the embedded preview (byte-range reads, rebuilt EXIF)
 - [ ] Decision gate: stop after stage A, or decode raw
 - [ ] R3 Download the raw strip

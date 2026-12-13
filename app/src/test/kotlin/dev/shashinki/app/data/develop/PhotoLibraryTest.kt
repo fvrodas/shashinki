@@ -54,7 +54,7 @@ class PhotoLibraryTest {
     }
 
     private suspend fun PhotoLibrary.ready(count: Int? = null): LibraryState.Ready = withTimeout(5_000) {
-        state.filterIsInstance<LibraryState.Ready>().first { !it.refreshing && (count == null || it.photos.size == count) }
+        state.filterIsInstance<LibraryState.Ready>().first { !it.refreshing && it.pending == 0 && (count == null || it.photos.size == count) }
     }
 
     @Test
@@ -155,8 +155,10 @@ class PhotoLibraryTest {
         // A shot during the run is listed only once the run ends.
         val infos = fake.count(Ptp.OC_GET_OBJECT_INFO)
         repo.capture()
+        // The new shot shows at once as a placeholder; its details wait for the run to end.
+        val during = withTimeout(5_000) { lib.state.filterIsInstance<LibraryState.Ready>().first { it.photos.size == 4 } }
+        assertEquals(1, during.pending)
         kotlinx.coroutines.delay(200)
-        assertEquals(3, (lib.state.value as LibraryState.Ready).photos.size)
         assertEquals(infos, fake.count(Ptp.OC_GET_OBJECT_INFO))
         running.value = false
         assertEquals("DSC_0006.JPG", lib.ready(4).photos.first().filename)
@@ -215,5 +217,56 @@ class PhotoLibraryTest {
         lru.put("big", ByteArray(20))
         assertEquals(listOf(true), listOf("big" in lru))
         assertEquals(1, lru.size)
+    }
+
+    private fun bigCard(fake: FakeCamera, n: Int) = repeat(n) { i ->
+        fake.card.add(FakeObject.jpeg("DSC_%04d.JPG".format(i + 1), FakeObject.date(i * 10)))
+    }
+
+    @Test
+    fun `tiles appear before any details are read, then fill in`() = runBlocking<Unit> {
+        val fake = link.plug()
+        bigCard(fake, 10)
+        fake.objectInfoDelayMs = 100
+        val repo = CameraRepository(link, testCameraConfig, scope)
+        val lib = PhotoLibrary(repo, running, scope)
+        val first = withTimeout(5_000) { lib.state.filterIsInstance<LibraryState.Ready>().first() }
+        // The folder and ten files, all placeholders, newest first.
+        assertTrue(first.pending >= 10, "$first")
+        assertTrue(first.photos.all { !it.loaded })
+        assertTrue(fake.count(Ptp.OC_GET_OBJECT_INFO) <= 1)
+        val done = lib.ready(10)
+        assertEquals((10 downTo 1).map { "DSC_%04d.JPG".format(it) }, done.photos.map { it.filename })
+    }
+
+    @Test
+    fun `visible tiles are read first`() = runBlocking<Unit> {
+        val fake = link.plug()
+        bigCard(fake, 12)
+        fake.objectInfoDelayMs = 80
+        val repo = CameraRepository(link, testCameraConfig, scope)
+        val lib = PhotoLibrary(repo, running, scope)
+        val first = withTimeout(5_000) { lib.state.filterIsInstance<LibraryState.Ready>().first() }
+        // The oldest file (not the folder, which is never a photo) is read last in the default order.
+        val oldest = first.photos.map { it.handle }.filter { it != dev.shashinki.ptp.nikon.fake.FakeCard.FOLDER }.min()
+        lib.prioritize(listOf(oldest))
+        val seen = withTimeout(5_000) {
+            lib.state.filterIsInstance<LibraryState.Ready>().first { s -> s.photos.any { it.handle == oldest && it.loaded } }
+        }
+        assertTrue(seen.pending >= 6, "the oldest tile was read early: ${seen.pending} still pending")
+    }
+
+    @Test
+    fun `a refresh reads details only for new files`() = runBlocking<Unit> {
+        val (fake, _, lib) = setup()
+        lib.ready(3)
+        val infos = fake.count(Ptp.OC_GET_OBJECT_INFO)
+        lib.refresh()
+        lib.ready(3)
+        assertEquals(infos, fake.count(Ptp.OC_GET_OBJECT_INFO))
+        fake.card.add(FakeObject.jpeg("DSC_0004.JPG", FakeObject.date(50)))
+        lib.refresh()
+        assertEquals("DSC_0004.JPG", lib.ready(4).photos.first().filename)
+        assertEquals(infos + 1, fake.count(Ptp.OC_GET_OBJECT_INFO))
     }
 }

@@ -244,14 +244,7 @@ public class NikonCamera private constructor(
      * @throws CardException.NotSupported or [CardException.NoCard].
      */
     public suspend fun listObjects(): List<CardObject> {
-        if (!canListObjects) throw CardException.NotSupported()
-        if (info.supportsOp(Ptp.OC_GET_STORAGE_IDS)) {
-            // A storage ID whose low 16 bits are zero names an empty slot (ISO 15740 §5.5.2).
-            val inserted = cardCall(0) { session.getStorageIds() }.filter { it and 0xFFFF != 0L }
-            if (inserted.isEmpty()) throw CardException.NoCard()
-        }
-        val handles = cardCall(0) { session.getObjectHandles() }
-        val objects = handles.mapNotNull { handle ->
+        val objects = objectHandles().mapNotNull { handle ->
             try {
                 CardObject(handle, objectInfo(handle))
             } catch (_: CardException.ObjectGone) {
@@ -261,6 +254,22 @@ public class NikonCamera private constructor(
         return objects
             .filterNot { it.info.isAssociation }
             .sortedWith(compareByDescending<CardObject> { it.info.captured }.thenByDescending { it.handle })
+    }
+
+    /**
+     * The handles of every object on the card(s), folders included, in the camera's order: one
+     * request, where [listObjects] needs one more per file (about 260 ms each on the D70 ✅).
+     *
+     * @throws CardException.NotSupported or [CardException.NoCard].
+     */
+    public suspend fun objectHandles(): List<Long> {
+        if (!canListObjects) throw CardException.NotSupported()
+        if (info.supportsOp(Ptp.OC_GET_STORAGE_IDS)) {
+            // A storage ID whose low 16 bits are zero names an empty slot (ISO 15740 §5.5.2).
+            val inserted = cardCall(0) { session.getStorageIds() }.filter { it and 0xFFFF != 0L }
+            if (inserted.isEmpty()) throw CardException.NoCard()
+        }
+        return cardCall(0) { session.getObjectHandles() }
     }
 
     /** Fetches one object's ObjectInfo. @throws CardException.ObjectGone if it no longer exists. */

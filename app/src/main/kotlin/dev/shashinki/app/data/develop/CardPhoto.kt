@@ -22,16 +22,21 @@ data class CardPhoto(
     val kind: ObjectKind,
     /** A JPEG shot together with a NEF of the same name. */
     val rawSibling: Boolean = false,
+    /** `false` for a placeholder whose ObjectInfo hasn't been read yet (L1). */
+    val loaded: Boolean = true,
 ) {
     val captured: PtpDateTime? get() = PtpDateTime.parse(captureDate)
 
     /** Only JPEGs can be developed. */
-    val developable: Boolean get() = kind == ObjectKind.JPEG
+    val developable: Boolean get() = loaded && kind == ObjectKind.JPEG
 
     /** Cache key: handles can be reused, so the size and date are part of it. */
-    val key: String get() = "$handle:$size:$captureDate"
+    val key: String get() = if (loaded) "$handle:$size:$captureDate" else "$handle:pending"
 
     companion object {
+        /** A tile for a file whose details are still being read. */
+        fun pending(handle: Long) = CardPhoto(handle, "", "", 0, 0, 0, ObjectKind.OTHER, loaded = false)
+
         /**
          * Turns a card listing (newest first) into tiles, keeping its order. Pairs are matched by
          * folder and file stem, ignoring case (`DSC_0042.NEF` + `DSC_0042.JPG`).

@@ -180,4 +180,13 @@ class CardTest {
         assertEquals(ObjectKind.RAW, kind("DSC_0001.NEF", 0xB002))
         assertEquals(ObjectKind.OTHER, kind("NCFL.DAT", Ptp.OFC_UNDEFINED))
     }
+
+    @Test
+    fun `object handles cost one request and include folders`() = withCard { cam, f ->
+        val handles = cam.objectHandles()
+        assertEquals(5, handles.size) // the folder and four files
+        assertTrue(FakeCard.FOLDER in handles)
+        assertEquals(0, f.count(Ptp.OC_GET_OBJECT_INFO))
+        assertEquals(1, f.count(Ptp.OC_GET_OBJECT_HANDLES))
+    }
 }

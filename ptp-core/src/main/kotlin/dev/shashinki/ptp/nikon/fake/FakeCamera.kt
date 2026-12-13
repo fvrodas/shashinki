@@ -78,6 +78,9 @@ public class FakeCamera(
     /** Advertises Nikon Capture (0x90C0) instead of InitiateCapture (0x100E). */
     @Volatile public var nikonCaptureOnly: Boolean = false
 
+    /** Delay per GetObjectInfo, like a real body's (about 260 ms on the D70 ✅), for tests of progressive listing. */
+    @Volatile public var objectInfoDelayMs: Long = 0
+
     /** Advertises DeviceReady (0x90C8). */
     @Volatile public var deviceReady: Boolean = true
 
@@ -182,6 +185,7 @@ public class FakeCamera(
             }
             Ptp.OC_GET_OBJECT_INFO -> {
                 if (!card.objectOps) return respond(c, Ptp.RC_OPERATION_NOT_SUPPORTED)
+                if (objectInfoDelayMs > 0) Thread.sleep(objectInfoDelayMs)
                 val info = objectFor(c) { card.info(it, STORAGE_ID) } ?: return
                 respond(c, Ptp.RC_OK, info.encode())
             }

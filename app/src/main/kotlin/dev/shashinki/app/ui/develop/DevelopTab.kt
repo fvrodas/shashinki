@@ -34,6 +34,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -67,6 +71,8 @@ import java.util.Locale
 /** What the Develop tab can ask for. Defaults do nothing, for previews and tests. */
 class DevelopActions(
     val onSelect: (CardPhoto) -> Unit = {},
+    /** The grid's tiles on screen, so their details are read first (L1). */
+    val onVisible: (List<CardPhoto>) -> Unit = {},
     val onCancelDownload: () -> Unit = {},
     val onBack: () -> Unit = {},
     val onRefresh: () -> Unit = {},
@@ -117,14 +123,14 @@ fun DevelopTab(
             // The editor takes the whole width: photo | controls.
             wide && state.step == DevelopStep.EDITOR && state.photo != null -> photoPane(Modifier.fillMaxSize())
             wide -> Row(Modifier.fillMaxSize()) {
-                Library(state, wide = true, onSelect, onRefresh, thumbnail, contentPadding, Modifier.weight(1f).fillMaxHeight())
+                Library(state, wide = true, onSelect, onRefresh, thumbnail, actions.onVisible, contentPadding, Modifier.weight(1f).fillMaxHeight())
                 if (state.photo != null) {
                     Box(Modifier.fillMaxHeight().width(1.dp).background(Shashinki.colors.rule))
                     photoPane(Modifier.weight(1f).fillMaxHeight())
                 }
             }
             state.step == DevelopStep.LIBRARY || state.photo == null ->
-                Library(state, wide = false, onSelect, onRefresh, thumbnail, contentPadding, Modifier.fillMaxSize())
+                Library(state, wide = false, onSelect, onRefresh, thumbnail, actions.onVisible, contentPadding, Modifier.fillMaxSize())
             else -> photoPane(Modifier.fillMaxSize())
         }
         state.downloading?.let { DownloadOverlay(it, onCancelDownload) }
@@ -139,10 +145,22 @@ private fun Library(
     onSelect: (CardPhoto) -> Unit,
     onRefresh: () -> Unit,
     thumbnail: suspend (CardPhoto) -> ImageBitmap?,
+    onVisible: (List<CardPhoto>) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier,
 ) {
     val lib = state.library
+    val grid = rememberLazyGridState()
+    val photos = (lib as? LibraryState.Ready)?.photos.orEmpty()
+    val currentPhotos by rememberUpdatedState(photos)
+    LaunchedEffect(grid) {
+        snapshotFlow { grid.layoutInfo.visibleItemsInfo.map { it.key } }
+            .distinctUntilChanged()
+            .collect { keys ->
+                val byKey = currentPhotos.associateBy { it.key }
+                onVisible(keys.mapNotNull { byKey[it] })
+            }
+    }
     val refreshing = lib is LibraryState.Loading || (lib as? LibraryState.Ready)?.refreshing == true
     PullToRefreshBox(
         isRefreshing = refreshing,
@@ -150,6 +168,7 @@ private fun Library(
         modifier = modifier.testTag("develop-library"),
     ) {
         LazyVerticalGrid(
+            state = grid,
             columns = GridCells.Adaptive(if (wide) 104.dp else 96.dp),
             contentPadding = contentPadding,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -160,7 +179,13 @@ private fun Library(
             item(span = full) {
                 Column {
                     SectionHead(stringResource(R.string.develop_card)) {
-                        (lib as? LibraryState.Ready)?.let { Meta(pluralStringResource(R.plurals.develop_count, it.photos.size, it.photos.size)) }
+                        (lib as? LibraryState.Ready)?.let {
+                            if (it.pending > 0) {
+                                Meta(stringResource(R.string.develop_reading, it.photos.size - it.pending, it.photos.size), Modifier.testTag("develop-reading"))
+                            } else {
+                                Meta(pluralStringResource(R.plurals.develop_count, it.photos.size, it.photos.size))
+                            }
+                        }
                         LinkButton(stringResource(R.string.develop_refresh), onRefresh, Modifier.testTag("develop-refresh"))
                     }
                     if (state.paused) PausedNote()
@@ -222,6 +247,10 @@ private fun PhotoTile(
     onSelect: (CardPhoto) -> Unit,
 ) {
     val c = Shashinki.colors
+    if (!photo.loaded) {
+        PendingTile(photo)
+        return
+    }
     var image by remember(photo.key) { mutableStateOf<ImageBitmap?>(null) }
     // Paused tiles retry once the run ends.
     LaunchedEffect(photo.key, paused) { if (image == null) image = thumbnail(photo) }
@@ -271,6 +300,25 @@ private fun PhotoTile(
         Column {
             Meta(photo.filename.substringBeforeLast('.'), color = if (photo.developable) c.fg else c.muted)
             Meta(time)
+        }
+    }
+}
+
+/** A file whose details are still being read: an empty frame, not selectable. */
+@Composable
+private fun PendingTile(photo: CardPhoto) {
+    val c = Shashinki.colors
+    val description = stringResource(R.string.develop_pending)
+    Column(
+        Modifier.semantics(mergeDescendants = true) { contentDescription = description }.testTag("pending-${photo.handle}"),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1f).border(1.dp, c.rule), contentAlignment = Alignment.Center) {
+            PxIcon(R.drawable.px_image, tint = c.rule)
+        }
+        Column {
+            Meta("·····", color = c.dim)
+            Meta(" ")
         }
     }
 }

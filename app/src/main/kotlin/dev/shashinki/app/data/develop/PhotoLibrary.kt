@@ -7,8 +7,10 @@ import dev.shashinki.app.data.CameraState
 import dev.shashinki.app.data.IntervalController
 import dev.shashinki.ptp.nikon.CardException
 import dev.shashinki.ptp.nikon.CardObject
+import dev.shashinki.ptp.nikon.ObjectKind
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -35,8 +37,12 @@ sealed interface LibraryState {
     /** The first listing is running. */
     data object Loading : LibraryState
 
-    /** The card's photos, newest first. [refreshing] is set while a re-listing runs. */
-    data class Ready(val photos: List<CardPhoto>, val refreshing: Boolean = false) : LibraryState
+    /**
+     * The card's photos, newest first (by handle, the camera's order). Files whose details are still
+     * being read are placeholders ([CardPhoto.loaded] = false); [pending] counts them (L1).
+     * [refreshing] is set while the handle list is read again.
+     */
+    data class Ready(val photos: List<CardPhoto>, val refreshing: Boolean = false, val pending: Int = 0) : LibraryState
 
     /** No card in the camera. */
     data object NoCard : LibraryState
@@ -66,6 +72,10 @@ class LibraryPausedException : Exception("card reads are paused while an interva
  * memory (D44). Everything is dropped when the camera disconnects. While an interval runs, no card
  * reads are made (D41): cached thumbnails and originals still serve, and the listing catches up
  * when the run ends.
+ *
+ * Listing is progressive (L1): one GetObjectHandles shows placeholder tiles at once, then a loader
+ * reads each file's ObjectInfo (about 260 ms each on the D70 ✅), visible tiles first, and fills
+ * them in. Details already read are kept for the session, so a refresh reads only new handles.
  */
 @Singleton
 class PhotoLibrary(
@@ -89,9 +99,21 @@ class PhotoLibrary(
     private val thumbs = ByteLru(maxBytes = THUMB_BYTES)
     private val originals = ByteLru(maxEntries = ORIGINALS)
     private val listLock = Mutex()
-    private var objects: List<CardObject> = emptyList()
-    private val pendingAdded = LinkedHashSet<Long>()
+
+    /** Every handle on the card, newest first. */
+    private var handles: List<Long> = emptyList()
+
+    /** ObjectInfo read so far (kept for the session). */
+    private val infos = HashMap<Long, CardObject>()
+
+    /** Handles that aren't photo tiles: folders, other files, or gone. */
+    private val skipped = HashSet<Long>()
+
+    /** Handles the screen shows now; read first. */
+    private var priority: List<Long> = emptyList()
+    private var loader: Job? = null
     private var refreshWhenResumed = false
+    private var listed = false
 
     /** The photo being developed: kept when memory runs low. */
     @Volatile
@@ -111,27 +133,47 @@ class PhotoLibrary(
         }
     }
 
-    /** Lists the card again. While paused, the listing is deferred until the run ends. */
-    suspend fun refresh() = listLock.withLock {
-        if (!connected) return@withLock
-        if (paused.value) {
-            refreshWhenResumed = true
-            return@withLock
+    /**
+     * Reads the card's handle list again (one request) and shows it at once; details of new handles
+     * are then read in the background. While paused, it is deferred until the run ends.
+     */
+    suspend fun refresh() {
+        listLock.withLock {
+            if (!connected) return
+            if (paused.value) {
+                refreshWhenResumed = true
+                return
+            }
+            _state.update { if (it is LibraryState.Ready) it.copy(refreshing = true) else LibraryState.Loading }
+            val next: LibraryState? = try {
+                val fresh = repository.objectHandles().sortedDescending()
+                handles = fresh
+                val present = fresh.toHashSet()
+                infos.keys.retainAll(present)
+                skipped.retainAll(present)
+                listed = true
+                null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: CardException.NoCard) {
+                LibraryState.NoCard
+            } catch (_: CardException.NotSupported) {
+                LibraryState.Unsupported
+            } catch (e: Exception) {
+                if (connected) LibraryState.Failed(e) else LibraryState.Idle
+            }
+            if (next != null) {
+                _state.value = next
+                return
+            }
+            publish()
         }
-        _state.update { if (it is LibraryState.Ready) it.copy(refreshing = true) else LibraryState.Loading }
-        _state.value = try {
-            objects = repository.listObjects()
-            pendingAdded.clear()
-            LibraryState.Ready(CardPhoto.from(objects))
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: CardException.NoCard) {
-            LibraryState.NoCard
-        } catch (_: CardException.NotSupported) {
-            LibraryState.Unsupported
-        } catch (e: Exception) {
-            if (connected) LibraryState.Failed(e) else LibraryState.Idle
-        }
+        startLoader()
+    }
+
+    /** Tells the library which tiles are on screen, so their details are read first. */
+    fun prioritize(visible: List<Long>) {
+        priority = visible
     }
 
     /** A cached thumbnail, without any card read. */
@@ -208,55 +250,83 @@ class PhotoLibrary(
     /** Number of originals held. */
     val heldOriginals: Int get() = originals.size
 
-    private suspend fun clear() = listLock.withLock {
-        objects = emptyList()
-        pendingAdded.clear()
-        refreshWhenResumed = false
-        thumbs.clear()
-        originals.clear()
-        editingKey = null
-        _state.value = LibraryState.Idle
+    private suspend fun clear() {
+        loader?.cancel()
+        listLock.withLock {
+            handles = emptyList()
+            infos.clear()
+            skipped.clear()
+            priority = emptyList()
+            refreshWhenResumed = false
+            listed = false
+            thumbs.clear()
+            originals.clear()
+            editingKey = null
+            _state.value = LibraryState.Idle
+        }
     }
 
+    /** A new file: a placeholder at the top at once; its details follow (after the run, if paused). */
     private suspend fun onObjectAdded(handle: Long) {
         listLock.withLock {
-            if (paused.value) {
-                pendingAdded += handle
-                return
+            if (!listed || handle in handles) return
+            handles = (handles + handle).sortedDescending()
+            priority = listOf(handle) + priority
+            publish()
+        }
+        startLoader()
+    }
+
+    /** After a run: list again if a refresh was asked for, else read the details that waited. */
+    private suspend fun catchUp() {
+        val again = listLock.withLock {
+            refreshWhenResumed.also { refreshWhenResumed = false } || !listed
+        }
+        if (again) refresh() else startLoader()
+    }
+
+    /** Must hold [listLock]. */
+    private fun publish() {
+        val loaded = handles.mapNotNull { h -> infos[h]?.takeIf { h !in skipped } }
+        val tiles = CardPhoto.from(loaded).associateBy { it.handle }
+        var pending = 0
+        val photos = handles.mapNotNull { h ->
+            when {
+                h in skipped -> null
+                h in infos -> tiles[h] // null when folded into a NEF+JPEG pair, or not a photo
+                else -> CardPhoto.pending(h).also { pending++ }
             }
         }
-        addObjects(listOf(handle))
+        _state.value = LibraryState.Ready(photos, refreshing = false, pending = pending)
     }
 
-    /** After a run: list again if asked to, else read only the files added meanwhile. */
-    private suspend fun catchUp() {
-        val (refreshAll, handles) = listLock.withLock {
-            val r = refreshWhenResumed
-            refreshWhenResumed = false
-            val h = pendingAdded.toList()
-            pendingAdded.clear()
-            r to h
-        }
-        if (refreshAll || _state.value !is LibraryState.Ready) refresh() else if (handles.isNotEmpty()) addObjects(handles)
+    private fun startLoader() {
+        if (loader?.isActive == true) return
+        loader = scope.launch { loadDetails() }
     }
 
-    /** Reads just the new files' ObjectInfo, which is much cheaper than listing the card again. */
-    private suspend fun addObjects(handles: List<Long>) = listLock.withLock {
-        if (!connected || _state.value !is LibraryState.Ready) return@withLock
-        val added = handles.filter { h -> objects.none { it.handle == h } }.mapNotNull { h ->
-            try {
-                repository.objectInfo(h)
+    /** Reads ObjectInfo for placeholders, one at a time, visible ones first, until none are left. */
+    private suspend fun loadDetails() {
+        while (true) {
+            val handle = listLock.withLock {
+                if (paused.value || !connected) return
+                val waiting = { h: Long -> h !in infos && h !in skipped }
+                priority.firstOrNull { it in handles && waiting(it) } ?: handles.firstOrNull(waiting)
+            } ?: return
+            val obj = try {
+                repository.objectInfo(handle)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                null
+                null // gone, refused, or the link dropped (the repository handles that)
             }
-        }.filterNot { it.info.isAssociation }
-        if (added.isEmpty()) return@withLock
-        objects = (added + objects).sortedWith(
-            compareByDescending<CardObject> { it.info.captured }.thenByDescending { it.handle },
-        )
-        _state.value = LibraryState.Ready(CardPhoto.from(objects))
+            listLock.withLock {
+                if (handle !in handles) return@withLock
+                if (obj == null || obj.info.isAssociation || obj.kind == ObjectKind.OTHER) skipped += handle
+                if (obj != null) infos[handle] = obj
+                publish()
+            }
+        }
     }
 
     companion object {

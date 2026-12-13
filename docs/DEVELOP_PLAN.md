@@ -7,7 +7,7 @@ camera's metadata.
 
 > **Status:** M1–M9 implemented on branch `ft/develop`, one commit per milestone. Pending: the D70 hardware checks
 > (M2, M9) and an export on an Android 8–9 device (M8). See `docs/TASKS.md`. Part 2 (RAW, §7): R1 done and run on
-> the D70 (full-size preview, §7.1); next L1 (listing speed), then R2.
+> the D70 (full-size preview, §7.1); L1 (listing speed) done; next R2.
 
 This plan follows the repo's conventions: `AGENTS.md` hard rules, the `ARCHITECTURE.md` decisions and the task style of
 `docs/TASKS.md`. Each milestone below is one branch (or one group of commits), can be tested on its own, and ends in a
@@ -521,13 +521,13 @@ gate between them. Stage A reuses the whole JPEG pipeline; stage B decodes the s
 ✅ D70: listing a 133-file card took **34.4 s** (about 260 ms per GetObjectInfo), and the grid shows nothing until
 it's done.
 
-- [ ] L1.1 `PhotoLibrary` lists in two steps. First GetObjectHandles (one request), which shows placeholder tiles at
-      once, newest first by handle. Then ObjectInfo for each handle, in pages, visible tiles first, filling in names,
+- [x] L1.1 `PhotoLibrary` lists in two steps. First GetObjectHandles (one request), which shows placeholder tiles at
+      once, newest first by handle. Then ObjectInfo for each handle, one at a time in the background, visible tiles first, filling in names,
       dates, kinds and thumbnails as they arrive.
-- [ ] L1.2 ObjectInfo already read is kept in memory for the session (D44), so reopening the tab or refreshing only
+- [x] L1.2 ObjectInfo already read is kept in memory for the session (D44), so reopening the tab or refreshing only
       reads new handles. A refresh diffs the handle list.
-- [ ] L1.3 Interval gating (D41) pauses the page reads too.
-- [ ] L1.4 Tests: tiles appear before any ObjectInfo is read; the visible range is read first; a refresh reads only
+- [x] L1.3 Interval gating (D41) pauses the page reads too.
+- [x] L1.4 Tests: tiles appear before any ObjectInfo is read; the visible range is read first; a refresh reads only
       new handles (count operations in `FakeCamera`).
 - [ ] Manual (D70): time to first tiles and to a complete listing on the 133-file card.
 

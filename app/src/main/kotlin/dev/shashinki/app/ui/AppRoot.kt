@@ -148,6 +148,7 @@ private fun ShootRoute(
     val developActions = remember(developVm) {
         DevelopActions(
             onSelect = developVm::select,
+            onVisible = developVm::visible,
             onCancelDownload = developVm::cancelDownload,
             onBack = { developVm.back() },
             onRefresh = developVm::refresh,

@@ -214,6 +214,11 @@ class DevelopViewModel @Inject constructor(
         DevelopStep.LIBRARY -> false
     }
 
+    /** The grid's visible tiles: their details are read first. */
+    fun visible(photos: List<CardPhoto>) {
+        library.prioritize(photos.filterNot { it.loaded }.map { it.handle })
+    }
+
     /** Lists the card again. */
     fun refresh() {
         viewModelScope.launch { library.refresh() }

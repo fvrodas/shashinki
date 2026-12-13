@@ -311,8 +311,10 @@ ConnectViewModel / ShootViewModel / IntervalViewModel ◄── collect ── r
 - **Demo mode** opens `FakeCamera` through the real `NikonCamera`, so the whole stack above the transport runs unchanged.
   Its card holds rendered photos (`RenderedDemoCamera`), and each demo shot renders a new one.
 - **Card (Develop):** `CameraRepository.listObjects` / `objectInfo` / `thumbnail` / `download` go through `guard {}`, and
-  `objectsAdded` forwards ObjectAdded handles. `PhotoLibrary` (`@Singleton`) lists on connect, adds files from
-  ObjectAdded without re-listing, keeps thumbnails (~4 MB) and the last 3 originals in memory only, and clears on
+  `objectsAdded` forwards ObjectAdded handles. `PhotoLibrary` (`@Singleton`) lists on connect, progressively (L1):
+  one GetObjectHandles shows placeholder tiles at once, then a loader reads each ObjectInfo (about 260 ms each on the
+  D70 ✅) with the tiles on screen first; details are kept for the session, so a refresh reads only new handles.
+  ObjectAdded puts a placeholder at the top at once, keeps thumbnails (~4 MB) and the last 3 originals in memory only, and clears on
   disconnect (D44). While an interval runs it makes no card reads; cached data still serves, and added files are read
   when the run ends (D41). A download in progress stops after its chunk when a run starts.
 - `IntervalService` owns the run's lifetime: it calls `IntervalController.run(plan)` in its own scope, holds a partial
