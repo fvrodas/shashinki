@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A left arrow on the 22-pixel grid of the other px_ icons (drawn for this app). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="22dp"
+    android:height="22dp"
+    android:viewportWidth="22"
+    android:viewportHeight="22">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M3 10H5V12H3Z M5 8H7V10H5Z M5 12H7V14H5Z M7 6H9V8H7Z M7 14H9V16H7Z M9 4H11V6H9Z M9 16H11V18H9Z M5 10H19V12H5Z" />
+</vector>

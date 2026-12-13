@@ -377,8 +377,8 @@ internal fun PhotoHeader(state: DevelopUiState, onBack: () -> Unit) {
     val c = Shashinki.colors
     Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            InstrumentButton(stringResource(R.string.develop_back), onBack, Modifier.testTag("develop-back"), style = ButtonStyle.Ghost)
-            Text(photo.filename, style = Shashinki.type.md, modifier = Modifier.weight(1f).padding(start = 8.dp), maxLines = 1)
+            BackKey(onBack)
+            Text(photo.filename, style = Shashinki.type.md, modifier = Modifier.weight(1f).padding(start = 4.dp), maxLines = 1)
             Meta(photo.captured?.let(::clock) ?: "")
         }
         exifLine(state)?.let { Text(it, style = Shashinki.type.sm, color = c.muted, modifier = Modifier.padding(top = 4.dp)) }
@@ -389,6 +389,20 @@ internal fun PhotoHeader(state: DevelopUiState, onBack: () -> Unit) {
         }
         Rule(Modifier.padding(top = 8.dp))
     }
+}
+
+/** The back arrow (48 dp target), read out as "Back". */
+@Composable
+internal fun BackKey(onBack: () -> Unit) {
+    val back = stringResource(R.string.develop_back)
+    Box(
+        Modifier
+            .size(48.dp)
+            .clickable(role = Role.Button, onClick = onBack)
+            .semantics { contentDescription = back }
+            .testTag("develop-back"),
+        contentAlignment = Alignment.Center,
+    ) { PxIcon(R.drawable.px_arrow_left, tint = Shashinki.colors.fg) }
 }
 
 /** "NIKON D70 · 1/250 · f/5.6 · ISO 400", from the original's EXIF. */
