@@ -80,7 +80,7 @@ class JpegMetadataTest {
     @Test
     fun `splice puts EXIF and XMP first and drops the encoder's APP0`() {
         val exif = JpegMetadata.withoutThumbnail(JpegMetadata.exifSegment(d70, thumbnail = ByteArray(64)))
-        val xmp = JpegMetadata.xmpSegment("Portrait 400 <70%> & more", "Shashinki")
+        val xmp = JpegMetadata.xmpSegment("Golden 200 <70%> & more", "Shashinki")
         val encoded = fakeJpeg()
         val out = JpegMetadata.splice(encoded, exif, xmp)
         // SOI, then the EXIF segment byte for byte.
@@ -90,16 +90,16 @@ class JpegMetadataTest {
         // The scan data and EOI are untouched.
         assertContentEquals(encoded.copyOfRange(encoded.size - 12, encoded.size), out.copyOfRange(out.size - 12, out.size))
         assertEquals(d70, JpegMetadata.readExif(out))
-        assertEquals("Portrait 400 <70%> & more", JpegMetadata.readXmpDescription(out))
+        assertEquals("Golden 200 <70%> & more", JpegMetadata.readXmpDescription(out))
     }
 
     @Test
     fun `a JPEG without EXIF gets only XMP, and non-JPEGs are rejected`() {
         val plain = fakeJpeg()
         assertNull(JpegMetadata.readExif(plain))
-        val out = JpegMetadata.splice(plain, JpegMetadata.xmpSegment("Mono 400 100%", "Shashinki"))
+        val out = JpegMetadata.splice(plain, JpegMetadata.xmpSegment("Silver 400 100%", "Shashinki"))
         assertNull(JpegMetadata.readExif(out))
-        assertEquals("Mono 400 100%", JpegMetadata.readXmpDescription(out))
+        assertEquals("Silver 400 100%", JpegMetadata.readXmpDescription(out))
         assertFailsWith<IllegalArgumentException> { JpegMetadata.splice(byteArrayOf(1, 2, 3)) }
         assertNull(JpegMetadata.readExif(byteArrayOf(1, 2, 3)))
     }

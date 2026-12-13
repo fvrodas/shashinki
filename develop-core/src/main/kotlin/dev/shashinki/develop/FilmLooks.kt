@@ -4,76 +4,93 @@ import kotlin.math.exp
 import kotlin.math.max
 
 /**
- * Built-in film-era looks, generated in code (no third-party LUT files; AGENTS rule 8).
+ * Built-in film looks, generated in code (no third-party LUT files; AGENTS rule 8).
  *
- * Each look is a small parametric transform: an S-curve, a black/white point, saturation,
- * split toning and, for some, hue-selective tweaks. It is baked into a 33³ table on first use.
- * The looks are tuned by eye against a colour chart and skin tones, **not** measured from real
- * film, so they carry generic names (D46).
+ * Each look is a small parametric transform: an S-curve, a black/white point, saturation and
+ * split toning, baked into a 33³ table on first use. They are tuned by eye against a colour chart
+ * and skin tones, **not** measured from real film, so they carry generic names that only allude to
+ * the stock they evoke (D46). A LUT maps colour to colour, so film grain and halation (a glow
+ * around highlights) can't be part of a look.
  */
 public enum class FilmLook(
     /** Shown in the picker. */
     public val title: String,
     private val transform: (Float, Float, Float, FloatArray) -> Unit,
 ) {
-    /** Warm colour-negative portrait film: soft contrast, lifted shadows, warm skin, muted greens. */
-    PORTRAIT_400("Portrait 400", { r, g, b, out ->
+    /**
+     * In the spirit of a 1980s consumer colour negative (Kodak Gold 200): warm yellow-gold
+     * highlights, medium contrast, a little extra colour. For bright sun and golden hour.
+     */
+    GOLDEN_200("Golden 200", { r, g, b, out ->
         val y = luma(r, g, b)
-        // Muted greens: less saturation where green dominates.
+        val sat = 1.08f
+        var nr = y + (r - y) * sat
+        var ng = y + (g - y) * sat
+        var nb = y + (b - y) * sat
+        // Gold in the highlights (red and some green up, blue down), a touch of warmth in the mids.
+        val highlight = y * y
+        val mid = y * (1f - y)
+        nr += 0.060f * highlight + 0.020f * mid
+        ng += 0.035f * highlight + 0.008f * mid
+        nb -= 0.070f * highlight + 0.015f * mid
+        out[0] = tone(nr, 4.5f, 0.025f, 0.985f)
+        out[1] = tone(ng, 4.5f, 0.022f, 0.980f)
+        out[2] = tone(nb, 4.5f, 0.020f, 0.950f)
+    }),
+
+    /**
+     * In the spirit of a 1990s consumer colour negative (Fujifilm Superia 400): cool emerald-green
+     * shadows, punchy contrast. For overcast light, shade and flash.
+     */
+    EMERALD_400("Emerald 400", { r, g, b, out ->
+        val y = luma(r, g, b)
+        // Greens a little richer; other colours close to neutral.
         val greenness = (g - max(r, b)).coerceIn(0f, 0.25f) * 4f
-        val sat = 0.88f * (1f - 0.3f * greenness)
+        val sat = 1.06f + 0.10f * greenness
         var nr = y + (r - y) * sat
         var ng = y + (g - y) * sat
         var nb = y + (b - y) * sat
-        // Warm midtones and highlights.
-        val warm = y * (1.4f - y)
-        nr += 0.045f * warm
-        ng += 0.012f * warm
-        nb -= 0.035f * warm
-        out[0] = tone(nr, 3.2f, 0.045f, 0.975f)
-        out[1] = tone(ng, 3.2f, 0.040f, 0.970f)
-        out[2] = tone(nb, 3.2f, 0.045f, 0.955f)
-    }),
-
-    /** Saturated daylight slide film: deep contrast, dense blacks, strong blues and greens, cool shadows. */
-    SLIDE_50("Slide 50", { r, g, b, out ->
-        val y = luma(r, g, b)
-        // Blues and greens get extra saturation.
-        val coolness = (max(g, b) - r).coerceIn(0f, 0.3f) / 0.3f
-        val sat = 1.3f + 0.15f * coolness
-        var nr = y + (r - y) * sat
-        var ng = y + (g - y) * sat
-        var nb = y + (b - y) * sat
+        // Emerald (green-cyan) shadows, slightly cool mids, neutral highlights.
         val shadow = (1f - y) * (1f - y)
-        nr -= 0.020f * shadow
-        nb += 0.025f * shadow
-        out[0] = tone(nr, 7f, 0f, 1f)
-        out[1] = tone(ng, 7f, 0f, 1f)
-        out[2] = tone(nb, 7f, 0f, 1f)
+        nr -= 0.050f * shadow
+        ng += 0.035f * shadow
+        nb += 0.015f * shadow
+        out[0] = tone(nr, 6.5f, 0.015f, 0.990f)
+        out[1] = tone(ng, 6.5f, 0.020f, 0.995f)
+        out[2] = tone(nb, 6.5f, 0.020f, 0.990f)
     }),
 
-    /** Tungsten motion-picture negative: teal shadows, warm highlights, quieter midtones, a slight fade. */
-    CINE_500T("Cine 500T", { r, g, b, out ->
+    /**
+     * In the spirit of a tungsten-balanced motion-picture negative (Kodak Vision3 500T / 800T):
+     * cyan-blue shadows, warm highlights, deep blacks, and a red push in the brightest highlights
+     * where the film would glow. For night and tungsten-lit interiors.
+     */
+    CINE_800T("Cine 800T", { r, g, b, out ->
         val y = luma(r, g, b)
         val mid = 1f - 4f * (y - 0.5f) * (y - 0.5f) // 1 at mid-grey, 0 at the ends
-        val sat = 0.95f - 0.2f * mid
+        val sat = 0.92f - 0.12f * mid
         var nr = y + (r - y) * sat
         var ng = y + (g - y) * sat
         var nb = y + (b - y) * sat
         val shadow = (1f - y) * (1f - y)
         val highlight = y * y
-        nr += -0.06f * shadow + 0.07f * highlight
-        ng += 0.02f * shadow + 0.015f * highlight
-        nb += 0.07f * shadow - 0.06f * highlight
-        out[0] = tone(nr, 4.5f, 0.05f, 0.96f)
-        out[1] = tone(ng, 4.5f, 0.05f, 0.96f)
-        out[2] = tone(nb, 4.5f, 0.05f, 0.96f)
+        // The brightest tones lean red, as halation would tint them.
+        val glow = ((y - 0.8f) / 0.2f).coerceIn(0f, 1f)
+        nr += -0.070f * shadow + 0.060f * highlight + 0.050f * glow
+        ng += 0.010f * shadow + 0.020f * highlight - 0.010f * glow
+        nb += 0.080f * shadow - 0.060f * highlight - 0.030f * glow
+        out[0] = tone(nr, 5.5f, 0.0f, 0.980f)
+        out[1] = tone(ng, 5.5f, 0.0f, 0.980f)
+        out[2] = tone(nb, 5.5f, 0.0f, 0.980f)
     }),
 
-    /** Classic high-speed black-and-white negative: panchromatic mix with a slight red bias, punchy S-curve. */
-    MONO_400("Mono 400", { r, g, b, out ->
-        val y = 0.33f * r + 0.56f * g + 0.11f * b
-        val v = tone(y, 6f, 0.03f, 1f)
+    /**
+     * In the spirit of a classic high-speed black-and-white negative (Ilford HP5 Plus 400):
+     * neutral silver monochrome, a panchromatic mix, flexible mid contrast with a soft toe.
+     */
+    SILVER_400("Silver 400", { r, g, b, out ->
+        val y = 0.30f * r + 0.59f * g + 0.11f * b
+        val v = tone(y, 5f, 0.025f, 0.990f)
         out[0] = v
         out[1] = v
         out[2] = v

@@ -290,10 +290,10 @@ class GalleryExporter @Inject constructor(@ApplicationContext private val contex
             }
         }
 
-        /** "Slide 50 70%". */
+        /** "Emerald 400 70%". */
         fun description(lutName: String, strength: Float) = "$lutName ${(strength * 100).roundToInt()}%"
 
-        /** `DSC_0003.JPG` + "Slide 50" → `DSC_0003_slide-50.jpg`. */
+        /** `DSC_0003.JPG` + "Emerald 400" → `DSC_0003_emerald-400.jpg`. */
         fun displayName(filename: String, lutName: String): String {
             val stem = filename.substringBeforeLast('.')
             val slug = lutName.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifEmpty { "lut" }

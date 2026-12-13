@@ -122,7 +122,7 @@ class LutApplierTest {
     @Test
     fun `benchmark smoke test on 6 MP`() {
         val px = IntArray(3008 * 2000) { it * 2654435761L.toInt() }
-        val applier = LutApplier(FilmLook.PORTRAIT_400.lut)
+        val applier = LutApplier(FilmLook.GOLDEN_200.lut)
         val t = measureTime { applier.apply(px) }
         println("33³ tetrahedral on 6 MP, one thread: $t")
     }

@@ -49,8 +49,8 @@ class DataStoreLutsTest {
         val luts = store.luts.value
         assertEquals(FilmLook.entries.map { it.title }, luts.map { it.name })
         assertTrue(luts.all { it.builtIn })
-        assertFalse(store.delete(FilmLook.MONO_400.id))
-        assertIs<Lut.Lut3D>(store.load(FilmLook.MONO_400.id))
+        assertFalse(store.delete(FilmLook.SILVER_400.id))
+        assertIs<Lut.Lut3D>(store.load(FilmLook.SILVER_400.id))
     }
 
     @Test

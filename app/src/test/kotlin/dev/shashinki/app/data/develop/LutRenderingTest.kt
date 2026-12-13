@@ -42,7 +42,7 @@ class LutRenderingTest {
     @Test
     fun `the alpha composite preview matches the export blend`() = runBlocking<Unit> {
         val src = PixelImage(64, 64, IntArray(64 * 64) { i -> argb((i * 37) % 256, (i * 11) % 256, (i * 53) % 256) })
-        val lut = dev.shashinki.develop.FilmLook.CINE_500T.lut
+        val lut = dev.shashinki.develop.FilmLook.CINE_800T.lut
         val full = LutRendering.render(src, lut, 1f)
         for (s in listOf(0f, 0.15f, 0.5f, 0.7f, 1f)) {
             val exported = LutRendering.render(src, lut, s)

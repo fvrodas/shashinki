@@ -165,6 +165,12 @@ Plan: `docs/DEVELOP_PLAN.md` §7. Stage A first; stage B only after the decision
 - [x] B4 Docs
 - [ ] Manual (D70): open a NEF with **Raw data**; check it decodes (no fallback message), colours and white balance against the preview, and the timings
 
+## Film looks, second set
+
+- [x] Replace the built-in looks with Golden 200, Emerald 400, Cine 800T and Silver 400 (evoking Kodak Gold 200, Fujifilm Superia 400, Kodak Vision3 500T/800T, Ilford HP5 Plus 400); tests check each look's colour direction
+  - Verified on the Pixel 6a emulator: the four looks on the colour chart
+  - Not possible in a LUT: grain and halation (a spatial effect could be added to the editor later)
+
 ## Outstanding
 
 - Run the full hardware checklist (plan §10.3) on a D70, then mark the verified facts in `docs/PROTOCOL.md`.

@@ -281,14 +281,14 @@ class DevelopViewModelTest {
         vm.lutPreview(vm.state.value.luts.first())
         val rendered = decoder.rendered.single()
         assertEquals(256 to 170, rendered.width to rendered.height)
-        // Portrait 400 lifts mid-grey slightly and warms it: not the input any more.
+        // Golden 200 lifts mid-grey slightly and warms it: not the input any more.
         assertTrue(rendered.pixels[0] != 0xFF808080.toInt())
     }
 
     @Test
     fun `choosing a LUT opens the editor, and back returns to the picker`() = runBlocking<Unit> {
         openPhoto()
-        val mono = vm.state.value.luts.first { it.name == "Mono 400" }
+        val mono = vm.state.value.luts.first { it.name == "Silver 400" }
         vm.chooseLut(mono)
         val s = await { it.step == DevelopStep.EDITOR }
         assertEquals(mono, s.lut)
@@ -321,7 +321,7 @@ class DevelopViewModelTest {
     fun `the editor renders the graded preview once and the slider only sets the strength`() = runBlocking<Unit> {
         openPhoto()
         decoder.rendered.clear()
-        vm.chooseLut(vm.state.value.luts.first { it.name == "Slide 50" })
+        vm.chooseLut(vm.state.value.luts.first { it.name == "Emerald 400" })
         await { it.step == DevelopStep.EDITOR }
         withTimeout(5_000) { while (decoder.rendered.isEmpty()) kotlinx.coroutines.delay(10) }
         // One render at editor size (the decoder's 300×200 stand-in for 1280 px).
@@ -338,11 +338,11 @@ class DevelopViewModelTest {
     @Test
     fun `the look and strength come back after process death`() = runBlocking<Unit> {
         val jpeg = photos().first { it.kind == ObjectKind.JPEG }
-        val saved = SavedStateHandle(mapOf("develop.photo" to jpeg.key, "develop.lut" to FilmLook.MONO_400.id, "develop.strength" to 0.4f))
+        val saved = SavedStateHandle(mapOf("develop.photo" to jpeg.key, "develop.lut" to FilmLook.SILVER_400.id, "develop.strength" to 0.4f))
         val restored = DevelopViewModel(library, decoder, luts, exporter, scope, settings, saved)
         try {
             val s = withTimeout(5_000) { restored.state.first { it.step == DevelopStep.EDITOR } }
-            assertEquals("Mono 400", s.lut?.name)
+            assertEquals("Silver 400", s.lut?.name)
             assertEquals(0.4f, s.strength)
         } finally {
             restored.viewModelScope.cancel()
@@ -352,13 +352,13 @@ class DevelopViewModelTest {
     @Test
     fun `export sends the original with the look and strength, and reports the result`() = runBlocking<Unit> {
         openPhoto()
-        vm.chooseLut(vm.state.value.luts.first { it.name == "Cine 500T" })
+        vm.chooseLut(vm.state.value.luts.first { it.name == "Cine 800T" })
         await { it.step == DevelopStep.EDITOR }
         vm.setStrength(0.6f)
         val message = async(start = CoroutineStart.UNDISPATCHED) { withTimeout(5_000) { vm.messages.first() } }
         vm.export()
         assertIs<DevelopMessage.Exported>(message.await())
-        assertEquals(listOf(Triple("DSC_0001.JPG", "Cine 500T", 0.6f)), exporter.calls)
+        assertEquals(listOf(Triple("DSC_0001.JPG", "Cine 800T", 0.6f)), exporter.calls)
         assertNull(await { it.exporting == null }.exporting)
     }
 

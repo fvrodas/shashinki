@@ -8,7 +8,7 @@ The phone is the USB host; plug the camera in with an OTG cable.
 - **Intervalometer**: N shots, one every T, after an optional delay. It keeps a fixed schedule, runs with the screen off
   (foreground service + wake lock) and stops cleanly from the app or the notification
 - **Session log** of every shot, single or interval
-- **Dark Room**: browse the photos on the camera's card, apply a `.cube` LUT (four built-in film-era looks, or your own)
+- **Dark Room**: browse the photos on the camera's card, apply a `.cube` LUT (four built-in film looks, Golden 200, Emerald 400, Cine 800T and Silver 400, or your own)
   with a strength slider, and export a full-size JPEG to the gallery with the camera's EXIF. NEFs are developed from
   the full-size preview the camera stores inside them (fast, reading only that part of the file) or, if you choose
   **Raw data** in Settings, from the sensor data itself, with exposure, warmth and highlight controls (experimental) Photos are read straight
@@ -49,7 +49,7 @@ Taken on a Pixel 6a emulator with the demo camera.
   </tr>
   <tr>
     <td align="center"><img src="docs/screenshots/11-looks.png" width="220" alt="LUT picker: the photo rendered through each film look and an imported LUT, with an Import tile"><br>Looks</td>
-    <td align="center"><img src="docs/screenshots/12-editor.png" width="220" alt="Editor with the Cine 500T look, a strength slider at 87% and Export to gallery"><br>Editor</td>
+    <td align="center"><img src="docs/screenshots/12-editor.png" width="220" alt="Editor with a film look, a strength slider at 87% and Export to gallery"><br>Editor</td>
     <td></td>
   </tr>
 </table>

@@ -283,10 +283,13 @@ Tasks:
 
       | Name | Inspired by (docs only, not shown in the UI) | Character |
       |---|---|---|
-      | **Portrait 400** | Warm colour-negative portrait stocks of the 1990s–2000s | Soft contrast, lifted shadows, warm skin, muted greens, gentle highlight roll-off |
-      | **Slide 50** | Saturated daylight slide film | Deep contrast, dense blacks, strong saturation (blues and greens), slightly cool shadows |
-      | **Cine 500T** | Tungsten-balanced motion-picture negative | Teal-shifted shadows, warm highlights, low-saturation midtones, slight fade |
-      | **Mono 400** | Classic high-speed black-and-white negative | Panchromatic mix (R 0.30 / G 0.59 / B 0.11 with a slight red bias), punchy S-curve, lifted toe |
+      | **Golden 200** | Kodak Gold 200 (1980s consumer colour negative) | Warm yellow-gold highlights, medium contrast, a little extra colour; bright sun and golden hour |
+      | **Emerald 400** | Fujifilm Superia 400 (1990s consumer colour negative) | Cool emerald-green shadows, punchy contrast; overcast, shade and flash |
+      | **Cine 800T** | Kodak Vision3 500T / 800T (tungsten motion-picture negative) | Cyan-blue shadows, warm highlights, deep blacks, a red push in the brightest highlights (halation itself is a glow a LUT can't make) |
+      | **Silver 400** | Ilford HP5 Plus 400 (classic black-and-white negative) | Neutral silver monochrome, panchromatic mix, classic contrast with a soft toe |
+
+      The first set (Portrait 400, Slide 50, Cine 500T, Mono 400) was replaced by these at the user's request.
+      Grain isn't a colour mapping, so no look includes it.
 
       Generation runs once per process, lazily, takes a few ms, and is cached.
 - [x] M5a.6 `JpegMetadata` (pure Kotlin, used by M8): a JPEG segment reader and writer. It
@@ -302,7 +305,7 @@ Tests (JVM): identity LUT (sizes 2, 17, 33) returns the input exactly; known vec
 parser error case; a 33³ file with a DOMAIN header and comments; a benchmark smoke test (6 MP, 33³, logs ms, not
 asserted).
 Film looks: deterministic output (a golden checksum), no NaN, black stays dark and white stays light (luminance is
-monotonic along the grey axis), Mono 400 gives R = G = B, and each colour look moves a reference skin tone and a
+monotonic along the grey axis), Silver 400 gives R = G = B, and each colour look moves a reference skin tone and a
 reference sky in the intended direction.
 `JpegMetadata`: splice round-trip on a hand-built JPEG with a big-endian (Nikon) and a little-endian EXIF; the
 original APP1 is byte-identical apart from the 4 unlinked bytes; Orientation and the date are read back; a JPEG
@@ -478,7 +481,7 @@ Tasks:
 | D43 | New pure-Kotlin `develop-core` module for `.cube` parsing, LUT application, film looks and JPEG metadata splicing | JVM-testable, no Android, and it keeps image processing out of `ptp-core` (which is about PTP) | Putting it in `app` (Robolectric-only tests); in `ptp-core` (wrong responsibility) |
 | D44 | Photo data lives only in memory: thumbnail LRU (~4 MB), the last 3 originals, previews; all cleared on disconnect and trimmed under memory pressure. Only imported LUTs and the gallery export touch storage | Photos are read live from the camera (Q1). Nothing goes stale, and nothing is left behind on the phone. The peak is about 55 MB | A disk cache in `cacheDir` (re-download avoided, but leaves copies and needs a "clear" setting) |
 | D45 | Export metadata: the original EXIF APP1 is spliced verbatim into the new JPEG, with IFD1 unlinked; LUT details go in XMP | Keeps every camera tag, including the MakerNote, and needs neither a temp file nor an EXIF rewriter | `ExifInterface.saveAttributes` (needs a file or descriptor and writes a temp file; a tag whitelist drops the MakerNote) |
-| D46 | Four built-in film looks generated in code under generic names (Portrait 400, Slide 50, Cine 500T, Mono 400) | Rule 8 (no third-party LUT files). Generic names avoid implying a film maker's endorsement or a measured emulation | Shipping downloaded film LUTs; naming them after film stocks |
+| D46 | Four built-in film looks generated in code under generic names that allude to their film (Golden 200, Emerald 400, Cine 800T, Silver 400) | Rule 8 (no third-party LUT files). Generic names avoid implying a film maker's endorsement or a measured emulation | Shipping downloaded film LUTs; naming them after film stocks |
 
 ---
 

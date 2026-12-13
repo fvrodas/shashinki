@@ -124,8 +124,8 @@ class DevelopTabTest {
     }
 
     private val looks = listOf(
-        LutEntry("film:portrait_400", "Portrait 400", builtIn = true, size = 33),
-        LutEntry("film:mono_400", "Mono 400", builtIn = true, size = 33),
+        LutEntry("film:golden_200", "Golden 200", builtIn = true, size = 33),
+        LutEntry("film:silver_400", "Silver 400", builtIn = true, size = 33),
         LutEntry("mine", "Mine", builtIn = false, size = 17),
     )
 
@@ -133,7 +133,7 @@ class DevelopTabTest {
     fun `the picker offers the original, each look and an import tile`() {
         show(DevelopUiState(LibraryState.Ready(listOf(jpeg)), step = DevelopStep.PICKER, photo = jpeg, luts = looks))
         rule.onNodeWithTag("lut-original").assertIsDisplayed()
-        rule.onNodeWithTag("lut-Mono 400").performClick()
+        rule.onNodeWithTag("lut-Silver 400").performClick()
         assertEquals(listOf(looks[1]), chosen)
         rule.onNodeWithTag("develop-photo").performScrollToNode(hasTestTag("lut-import"))
         rule.onNodeWithTag("lut-import").performClick()
@@ -144,7 +144,7 @@ class DevelopTabTest {
     fun `long-pressing an imported LUT asks before deleting it`() {
         show(DevelopUiState(LibraryState.Ready(listOf(jpeg)), step = DevelopStep.PICKER, photo = jpeg, luts = looks))
         // Built-ins have no delete.
-        rule.onNodeWithTag("lut-Portrait 400").performTouchInput { longClick() }
+        rule.onNodeWithTag("lut-Golden 200").performTouchInput { longClick() }
         rule.onNodeWithTag("confirm-lut-delete").assertDoesNotExist()
         rule.onNodeWithTag("develop-photo").performScrollToNode(hasTestTag("lut-Mine"))
         rule.onNodeWithTag("lut-Mine").performTouchInput { longClick() }
@@ -162,7 +162,7 @@ class DevelopTabTest {
             ),
         )
         rule.onNodeWithTag("editor-lut").assertIsDisplayed()
-        rule.onNodeWithText("Mono 400").assertIsDisplayed()
+        rule.onNodeWithText("Silver 400").assertIsDisplayed()
         rule.onNodeWithText("70%").assertIsDisplayed()
         rule.onNodeWithTag("editor-graded").assertExists()
         rule.onNodeWithTag("editor-slider").performSemanticsAction(SemanticsActions.SetProgress) { it(0.25f) }

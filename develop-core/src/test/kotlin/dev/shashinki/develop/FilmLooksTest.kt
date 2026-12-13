@@ -26,7 +26,8 @@ class FilmLooksTest {
             assertTrue(lut.data.all { it.isFinite() && it in 0f..1f }, look.title)
             assertEquals(look, FilmLook.byId(look.id))
         }
-        assertEquals(listOf("film:portrait_400", "film:slide_50", "film:cine_500t", "film:mono_400"), FilmLook.entries.map { it.id })
+        assertEquals(listOf("Golden 200", "Emerald 400", "Cine 800T", "Silver 400"), FilmLook.entries.map { it.title })
+        assertEquals(listOf("film:golden_200", "film:emerald_400", "film:cine_800t", "film:silver_400"), FilmLook.entries.map { it.id })
     }
 
     @Test
@@ -44,35 +45,41 @@ class FilmLooksTest {
     }
 
     @Test
-    fun `mono is neutral`() {
+    fun `Silver 400 is neutral and panchromatic`() {
         for ((r, g, b) in listOf(Triple(0.9f, 0.1f, 0.1f), Triple(0.2f, 0.6f, 0.9f), Triple(0.5f, 0.5f, 0.5f))) {
-            val c = look(FilmLook.MONO_400, r, g, b)
+            val c = look(FilmLook.SILVER_400, r, g, b)
             assertTrue(abs(c[0] - c[1]) < 1e-4f && abs(c[1] - c[2]) < 1e-4f, c.toList().toString())
         }
-        // Red bias: pure red is lighter than pure blue.
-        assertTrue(look(FilmLook.MONO_400, 1f, 0f, 0f)[0] > look(FilmLook.MONO_400, 0f, 0f, 1f)[0])
+        // Panchromatic: pure red renders lighter than pure blue.
+        assertTrue(look(FilmLook.SILVER_400, 1f, 0f, 0f)[0] > look(FilmLook.SILVER_400, 0f, 0f, 1f)[0])
     }
 
     @Test
-    fun `looks move reference colours in the intended direction`() {
+    fun `looks move reference colours the way their films do`() {
         val skin = floatArrayOf(0.85f, 0.65f, 0.55f)
-        val sky = floatArrayOf(0.35f, 0.55f, 0.85f)
-        val foliage = floatArrayOf(0.25f, 0.55f, 0.2f)
+        val lightGrey = floatArrayOf(0.85f, 0.85f, 0.85f)
+        val darkGrey = floatArrayOf(0.15f, 0.15f, 0.15f)
 
-        val portraitSkin = look(FilmLook.PORTRAIT_400, skin[0], skin[1], skin[2])
-        assertTrue(portraitSkin[0] - portraitSkin[2] > skin[0] - skin[2], "Portrait warms skin")
-        val portraitFoliage = look(FilmLook.PORTRAIT_400, foliage[0], foliage[1], foliage[2])
-        assertTrue(sat(portraitFoliage) < sat(foliage), "Portrait mutes greens")
-        val portraitBlack = look(FilmLook.PORTRAIT_400, 0f, 0f, 0f)
-        assertTrue(luma(portraitBlack) > 0.02f, "Portrait lifts the shadows")
+        // Golden 200: gold highlights (red and green above blue), warmer skin.
+        val goldHigh = look(FilmLook.GOLDEN_200, lightGrey[0], lightGrey[1], lightGrey[2])
+        assertTrue(goldHigh[0] > goldHigh[2] && goldHigh[1] > goldHigh[2], "Golden: gold highlights ${goldHigh.toList()}")
+        val goldSkin = look(FilmLook.GOLDEN_200, skin[0], skin[1], skin[2])
+        assertTrue(goldSkin[0] - goldSkin[2] > skin[0] - skin[2], "Golden warms skin")
 
-        val slideSky = look(FilmLook.SLIDE_50, sky[0], sky[1], sky[2])
-        assertTrue(sat(slideSky) > sat(sky), "Slide saturates the sky")
-        assertTrue(luma(look(FilmLook.SLIDE_50, 0.15f, 0.15f, 0.15f)) < 0.15f, "Slide deepens the shadows")
+        // Emerald 400: green-cyan shadows, more contrast than the input around mid-grey.
+        val emeraldShadow = look(FilmLook.EMERALD_400, darkGrey[0], darkGrey[1], darkGrey[2])
+        assertTrue(emeraldShadow[1] > emeraldShadow[0] && emeraldShadow[2] > emeraldShadow[0], "Emerald: green shadows ${emeraldShadow.toList()}")
+        val lo = luma(look(FilmLook.EMERALD_400, 0.4f, 0.4f, 0.4f))
+        val hi = luma(look(FilmLook.EMERALD_400, 0.6f, 0.6f, 0.6f))
+        assertTrue(hi - lo > 0.25f, "Emerald: punchy contrast (${hi - lo})")
 
-        val cineShadow = look(FilmLook.CINE_500T, 0.15f, 0.15f, 0.15f)
-        assertTrue(cineShadow[2] > cineShadow[0], "Cine: teal shadows")
-        val cineHighlight = look(FilmLook.CINE_500T, 0.85f, 0.85f, 0.85f)
-        assertTrue(cineHighlight[0] > cineHighlight[2], "Cine: warm highlights")
+        // Cine 800T: cyan-blue shadows, warm highlights, deep blacks.
+        val cineShadow = look(FilmLook.CINE_800T, darkGrey[0], darkGrey[1], darkGrey[2])
+        assertTrue(cineShadow[2] > cineShadow[0], "Cine: blue shadows ${cineShadow.toList()}")
+        val cineHigh = look(FilmLook.CINE_800T, lightGrey[0], lightGrey[1], lightGrey[2])
+        assertTrue(cineHigh[0] > cineHigh[2], "Cine: warm highlights ${cineHigh.toList()}")
+        assertTrue(luma(look(FilmLook.CINE_800T, 0.1f, 0.1f, 0.1f)) < 0.1f, "Cine: deep shadows")
+        val nearWhite = look(FilmLook.CINE_800T, 0.95f, 0.95f, 0.95f)
+        assertTrue(nearWhite[0] - nearWhite[2] > cineHigh[0] - cineHigh[2] - 0.02f, "Cine: red push near white")
     }
 }

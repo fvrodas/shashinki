@@ -54,7 +54,7 @@ class GalleryExporterTest {
     fun `develop keeps the camera EXIF byte for byte, unlinks the thumbnail and notes the look`() = runBlocking<Unit> {
         val original = fixture()
         val progress = mutableListOf<Float>()
-        val out = GalleryExporter.develop(original, FilmLook.MONO_400.lut, "Mono 400", 0.7f) { progress += it }
+        val out = GalleryExporter.develop(original, FilmLook.SILVER_400.lut, "Silver 400", 0.7f) { progress += it }
 
         val originalExif = assertNotNull(JpegMetadata.exifSegment(original))
         assertContentEquals(JpegMetadata.withoutThumbnail(originalExif), JpegMetadata.exifSegment(out))
@@ -64,7 +64,7 @@ class GalleryExporterTest {
         assertEquals(Rational(1, 250), exif.exposureTime)
         assertTrue(exif.hasMakerNote)
         assertFalse(exif.hasThumbnail)
-        assertEquals("Mono 400 70%", JpegMetadata.readXmpDescription(out))
+        assertEquals("Silver 400 70%", JpegMetadata.readXmpDescription(out))
         assertTrue(progress.zipWithNext().all { (a, b) -> b >= a } && progress.last() >= 0.9f, "$progress")
 
         // Pixels match LutApplier on the decoded original, within JPEG tolerance.
@@ -72,7 +72,7 @@ class GalleryExporterTest {
         val dst = BitmapFactory.decodeByteArray(out, 0, out.size)
         assertEquals(600 to 400, dst.width to dst.height)
         val want = IntArray(600 * 400).also { src.getPixels(it, 0, 600, 0, 0, 600, 400) }
-        LutApplier(FilmLook.MONO_400.lut).apply(want, 0.7f)
+        LutApplier(FilmLook.SILVER_400.lut).apply(want, 0.7f)
         val got = IntArray(600 * 400).also { dst.getPixels(it, 0, 600, 0, 0, 600, 400) }
         var error = 0L
         for (i in want.indices) for (shift in intArrayOf(16, 8, 0)) error += abs(((want[i] shr shift) and 0xFF) - ((got[i] shr shift) and 0xFF))
@@ -83,16 +83,16 @@ class GalleryExporterTest {
     @Test
     fun `export inserts a pending gallery entry, writes it and publishes it`() = runBlocking<Unit> {
         val resolver: ContentResolver = context.contentResolver
-        val exported = GalleryExporter(context).export(fixture(), "DSC_0003.JPG", FilmLook.SLIDE_50.lut, "Slide 50", 1f)
-        assertEquals("DSC_0003_slide-50.jpg", exported.displayName)
+        val exported = GalleryExporter(context).export(fixture(), "DSC_0003.JPG", FilmLook.EMERALD_400.lut, "Emerald 400", 1f)
+        assertEquals("DSC_0003_emerald-400.jpg", exported.displayName)
 
         val insert = shadowOf(resolver).insertStatements.single()
         val values = insert.contentValues
-        assertEquals("DSC_0003_slide-50.jpg", values.getAsString(MediaStore.MediaColumns.DISPLAY_NAME))
+        assertEquals("DSC_0003_emerald-400.jpg", values.getAsString(MediaStore.MediaColumns.DISPLAY_NAME))
         assertEquals("image/jpeg", values.getAsString(MediaStore.MediaColumns.MIME_TYPE))
         assertEquals("Pictures/Shashinki", values.getAsString(MediaStore.MediaColumns.RELATIVE_PATH))
         assertEquals(1, values.getAsInteger(MediaStore.MediaColumns.IS_PENDING))
-        assertEquals("Slide 50 100%", values.getAsString(MediaStore.Images.ImageColumns.DESCRIPTION))
+        assertEquals("Emerald 400 100%", values.getAsString(MediaStore.Images.ImageColumns.DESCRIPTION))
         assertEquals(GalleryExporter.exifMillis("2026:12:12 18:30:05"), values.getAsLong(MediaStore.Images.ImageColumns.DATE_TAKEN))
         val update = shadowOf(resolver).updateStatements.single()
         assertEquals(exported.uri, update.uri.toString())
@@ -103,10 +103,10 @@ class GalleryExporterTest {
 
     @Test
     fun `names and dates`() {
-        assertEquals("DSC_0042_cine-500t.jpg", GalleryExporter.displayName("DSC_0042.JPG", "Cine 500T"))
+        assertEquals("DSC_0042_cine-800t.jpg", GalleryExporter.displayName("DSC_0042.JPG", "Cine 800T"))
         assertEquals("DSC_0042_teal-orange.jpg", GalleryExporter.displayName("DSC_0042.JPG", "Teal & Orange!"))
         assertEquals("IMG_lut.jpg", GalleryExporter.displayName("IMG.jpg", "★★"))
-        assertEquals("Portrait 400 35%", GalleryExporter.description("Portrait 400", 0.349f))
+        assertEquals("Golden 200 35%", GalleryExporter.description("Golden 200", 0.349f))
         assertEquals(null, GalleryExporter.exifMillis("not a date"))
         assertTrue((GalleryExporter.exifMillis("2026:01:02 03:04:05") ?: 0) > 0)
     }
@@ -118,12 +118,12 @@ class GalleryExporterTest {
         val decoded = dev.shashinki.develop.NefRaw.decode(nef)
         val exif = dev.shashinki.develop.NefExif.app1(dev.shashinki.develop.SparseBytes.of(nef))
         val raw = dev.shashinki.develop.RawSettings(exposure = 1f)
-        val description = GalleryExporter.description("Mono 400", 0.5f) + GalleryExporter.rawNote(raw)
-        val out = GalleryExporter.developRaw(decoded, raw, exif, FilmLook.MONO_400.lut, description, 0.5f)
+        val description = GalleryExporter.description("Silver 400", 0.5f) + GalleryExporter.rawNote(raw)
+        val out = GalleryExporter.developRaw(decoded, raw, exif, FilmLook.SILVER_400.lut, description, 0.5f)
         val bitmap = assertNotNull(BitmapFactory.decodeByteArray(out, 0, out.size))
         assertEquals(64 to 48, bitmap.width to bitmap.height)
         assertEquals("NIKON D70", JpegMetadata.readExif(out)?.model)
-        assertEquals("Mono 400 50% · raw +1.0 EV", JpegMetadata.readXmpDescription(out))
+        assertEquals("Silver 400 50% · raw +1.0 EV", JpegMetadata.readXmpDescription(out))
         assertEquals(" · raw", GalleryExporter.rawNote(dev.shashinki.develop.RawSettings()))
     }
 }
