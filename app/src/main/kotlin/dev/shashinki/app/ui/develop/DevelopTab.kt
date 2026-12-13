@@ -65,6 +65,7 @@ import dev.shashinki.app.ui.components.SectionHead
 import dev.shashinki.app.ui.describeError
 import dev.shashinki.app.ui.resolve
 import dev.shashinki.app.ui.theme.Shashinki
+import dev.shashinki.develop.RawSettings
 import dev.shashinki.ptp.PtpDateTime
 import java.util.Locale
 
@@ -91,6 +92,8 @@ class DevelopActions(
     val onChangeLut: () -> Unit = {},
     /** Editor: save the developed photo to the gallery. */
     val onExport: () -> Unit = {},
+    /** Editor, raw sources only: exposure, warmth and highlights (stage B). */
+    val onRaw: (RawSettings) -> Unit = {},
 )
 
 /**
@@ -379,7 +382,9 @@ internal fun PhotoHeader(state: DevelopUiState, onBack: () -> Unit) {
             Meta(photo.captured?.let(::clock) ?: "")
         }
         exifLine(state)?.let { Text(it, style = Shashinki.type.sm, color = c.muted, modifier = Modifier.padding(top = 4.dp)) }
-        if (photo.fromPreview) {
+        if (state.raw != null) {
+            Text(stringResource(R.string.develop_from_raw), style = Shashinki.type.sm, color = c.muted, modifier = Modifier.testTag("develop-from-raw"))
+        } else if (photo.fromPreview) {
             Text(stringResource(R.string.develop_from_preview), style = Shashinki.type.sm, color = c.muted, modifier = Modifier.testTag("develop-from-preview"))
         }
         Rule(Modifier.padding(top = 8.dp))

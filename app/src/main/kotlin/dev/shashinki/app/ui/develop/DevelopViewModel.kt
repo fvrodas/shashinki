@@ -7,7 +7,20 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.shashinki.app.data.develop.CardPhoto
 import dev.shashinki.app.data.ApplicationScope
+import dev.shashinki.app.data.DevelopMethod
+import dev.shashinki.app.data.SettingsStore
 import dev.shashinki.app.data.develop.DownloadState
+import dev.shashinki.app.data.develop.RawRendering
+import dev.shashinki.app.data.develop.oriented
+import dev.shashinki.develop.DecodedNef
+import dev.shashinki.develop.NefExif
+import dev.shashinki.develop.NefRaw
+import dev.shashinki.develop.RawSettings
+import dev.shashinki.develop.SparseBytes
+import dev.shashinki.develop.TiffException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import dev.shashinki.app.data.develop.ExportException
 import dev.shashinki.app.data.develop.PhotoExporter
 import dev.shashinki.app.data.develop.ImageDecoder
@@ -73,6 +86,8 @@ data class DevelopUiState(
     val graded: ImageBitmap? = null,
     /** Export progress 0..1 while an export runs. */
     val exporting: Float? = null,
+    /** Raw adjustments when the photo is developed from its raw data (stage B), else `null`. */
+    val raw: RawSettings? = null,
 )
 
 /** One-off messages for the snackbar. */
@@ -93,6 +108,9 @@ sealed interface DevelopMessage {
 
     /** The developed photo is in the gallery. */
     data class Exported(val result: dev.shashinki.app.data.develop.Exported) : DevelopMessage
+
+    /** The raw data couldn't be decoded; the camera preview is used instead. */
+    data class RawFallback(val error: Throwable) : DevelopMessage
 }
 
 /**
@@ -108,6 +126,7 @@ class DevelopViewModel @Inject constructor(
     private val lutStore: LutStore,
     private val exporter: PhotoExporter,
     @ApplicationScope private val appScope: CoroutineScope,
+    private val settings: SettingsStore,
     private val saved: SavedStateHandle,
 ) : ViewModel() {
     private data class Local(
@@ -120,6 +139,7 @@ class DevelopViewModel @Inject constructor(
         val strength: Float = 1f,
         val graded: ImageBitmap? = null,
         val exporting: Float? = null,
+        val raw: RawSettings? = null,
     )
 
     private val local = MutableStateFlow(Local())
@@ -129,12 +149,20 @@ class DevelopViewModel @Inject constructor(
     val state: StateFlow<DevelopUiState> = combine(library.state, library.paused, local, lutStore.luts) { lib, paused, l, luts ->
         DevelopUiState(
             lib, paused, l.step, l.photo, l.downloading, l.preview, l.exif, luts,
-            luts.firstOrNull { it.id == l.lutId }, l.strength, l.graded, l.exporting,
+            luts.firstOrNull { it.id == l.lutId }, l.strength, l.graded, l.exporting, l.raw,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, DevelopUiState())
 
     private var downloadJob: Job? = null
     private var gradeJob: Job? = null
+    private var rawJob: Job? = null
+
+    /** The decoded raw data of the open photo (stage B), held while it is developed. */
+    private var decoded: DecodedNef? = null
+
+    /** The NEF's rebuilt EXIF, for raw exports. */
+    private var rawExif: ByteArray? = null
+    private var orientation = 1
 
     /** The original JPEG of [DevelopUiState.photo], in memory while it is being developed. */
     var original: ByteArray? = null
@@ -164,20 +192,35 @@ class DevelopViewModel @Inject constructor(
         }
     }
 
-    /** Opens [photo]: downloads its original (or takes it from memory) and shows the picker. */
+    /**
+     * Opens [photo]: downloads its original (or takes it from memory) and shows the picker. With
+     * the raw method chosen in Settings, a photo with raw data is developed from it (stage B).
+     */
     fun select(photo: CardPhoto) {
         if (!photo.developable) {
             _messages.tryEmit(DevelopMessage.RawOnly)
             return
         }
+        val useRaw = settings.settings.value.developMethod == DevelopMethod.RAW && photo.hasRaw
         downloadJob?.cancel()
         downloadJob = viewModelScope.launch {
             local.update { it.copy(downloading = DownloadUi(photo, 0f)) }
             try {
-                library.download(photo).collect { s ->
-                    when (s) {
-                        is DownloadState.Progress -> local.update { it.copy(downloading = DownloadUi(photo, s.fraction)) }
-                        is DownloadState.Done -> open(photo, s.bytes)
+                var opened = false
+                if (useRaw) {
+                    library.downloadRaw(photo).collect { s ->
+                        when (s) {
+                            is DownloadState.Progress -> local.update { it.copy(downloading = DownloadUi(photo, s.fraction)) }
+                            is DownloadState.Done -> opened = openRaw(photo, s.bytes)
+                        }
+                    }
+                }
+                if (!opened) {
+                    library.download(photo).collect { s ->
+                        when (s) {
+                            is DownloadState.Progress -> local.update { it.copy(downloading = DownloadUi(photo, s.fraction)) }
+                            is DownloadState.Done -> open(photo, s.bytes)
+                        }
                     }
                 }
             } catch (e: CancellationException) {
@@ -273,15 +316,22 @@ class DevelopViewModel @Inject constructor(
         val l = local.value
         val photo = l.photo ?: return
         val lutId = l.lutId ?: return
-        val bytes = original ?: return
+        val rawSource = decoded
+        val rawSettings = l.raw
+        val exifSegment = rawExif
+        val bytes = original
+        if (bytes == null && rawSource == null) return
         if (l.exporting != null) return
         val name = state.value.lut?.name ?: return
         local.update { it.copy(exporting = 0f) }
         appScope.launch {
             try {
                 val lut = lutStore.load(lutId) ?: throw ExportException.WriteFailed()
-                val result = exporter.export(bytes, photo.filename, lut, name, l.strength) { p ->
-                    local.update { if (it.exporting != null) it.copy(exporting = p) else it }
+                val progress = { p: Float -> local.update { if (it.exporting != null) it.copy(exporting = p) else it } }
+                val result = if (rawSource != null && rawSettings != null) {
+                    exporter.exportRaw(rawSource, rawSettings, exifSegment, photo.filename, lut, name, l.strength, progress)
+                } else {
+                    exporter.export(bytes!!, photo.filename, lut, name, l.strength, progress)
                 }
                 _messages.tryEmit(DevelopMessage.Exported(result))
             } catch (e: CancellationException) {
@@ -297,6 +347,65 @@ class DevelopViewModel @Inject constructor(
     /** The storage permission was refused (Android 9 and older). */
     fun exportDenied() {
         _messages.tryEmit(DevelopMessage.Failed(ExportException.PermissionDenied()))
+    }
+
+    /**
+     * Changes the raw adjustments (stage B): the preview is rendered again from the raw data
+     * (debounced, half size) and the graded preview follows.
+     */
+    fun setRaw(value: RawSettings) {
+        val d = decoded ?: return
+        local.update { it.copy(raw = value) }
+        rawJob?.cancel()
+        rawJob = viewModelScope.launch {
+            delay(RAW_DEBOUNCE_MS)
+            val next = RawRendering.half(d, value).oriented(orientation).scaledTo(PREVIEW_EDGE)
+            base = next
+            val preview = decoder.image(next)
+            local.update { it.copy(preview = preview) }
+            local.value.lutId?.let(::grade)
+        }
+    }
+
+    /**
+     * Decodes [nef] and opens the photo from its raw data. Returns `false` (after telling the
+     * user) when the raw data can't be decoded, so the caller falls back to the preview.
+     */
+    private suspend fun openRaw(photo: CardPhoto, nef: ByteArray): Boolean {
+        val d = try {
+            withContext(Dispatchers.Default) { NefRaw.decode(nef) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _messages.tryEmit(DevelopMessage.RawFallback(e))
+            return false
+        }
+        val exifSegment = try {
+            NefExif.app1(SparseBytes.of(nef))
+        } catch (_: TiffException) {
+            null
+        }
+        val exif = exifSegment?.let(JpegMetadata::readExifSegment)
+        decoded = d
+        rawExif = exifSegment
+        orientation = exif?.orientation ?: 1
+        original = null
+        library.editingKey = photo.key
+        saved[KEY_PHOTO] = photo.key
+        val settingsNow = RawSettings()
+        val pixels = RawRendering.half(d, settingsNow).oriented(orientation).scaledTo(PREVIEW_EDGE)
+        base = pixels
+        pickerBase = pixels.scaledTo(PICKER_EDGE)
+        val preview = decoder.image(pixels)
+        val lutId = saved.get<String>(KEY_LUT)?.takeIf { id -> lutStore.luts.value.any { it.id == id } }
+        local.update {
+            it.copy(
+                step = if (lutId != null) DevelopStep.EDITOR else DevelopStep.PICKER,
+                photo = photo, preview = preview, exif = exif, lutId = lutId, strength = 1f, graded = null, raw = settingsNow,
+            )
+        }
+        lutId?.let(::grade)
+        return true
     }
 
     /** Renders [base] through the LUT at full strength, once per LUT. */
@@ -330,6 +439,8 @@ class DevelopViewModel @Inject constructor(
     }
 
     private suspend fun open(photo: CardPhoto, bytes: ByteArray) {
+        decoded = null
+        rawExif = null
         original = bytes
         library.editingKey = photo.key
         saved[KEY_PHOTO] = photo.key
@@ -353,6 +464,9 @@ class DevelopViewModel @Inject constructor(
     private fun closePhoto() {
         downloadJob?.cancel()
         gradeJob?.cancel()
+        rawJob?.cancel()
+        decoded = null
+        rawExif = null
         original = null
         base = null
         pickerBase = null
@@ -370,6 +484,9 @@ class DevelopViewModel @Inject constructor(
 
         /** Long edge of the picker's previews. */
         const val PICKER_EDGE = 256
+
+        /** Quiet time after a raw slider move before the preview renders again. */
+        const val RAW_DEBOUNCE_MS = 120L
 
         /** LUT previews rendered at once. */
         const val PREVIEW_JOBS = 2

@@ -110,4 +110,20 @@ class GalleryExporterTest {
         assertEquals(null, GalleryExporter.exifMillis("not a date"))
         assertTrue((GalleryExporter.exifMillis("2026:01:02 03:04:05") ?: 0) > 0)
     }
+
+    @Test
+    fun `raw data develops to a full-size JPEG with the NEF's EXIF and a raw note`() = runBlocking<Unit> {
+        val pixels = IntArray(64 * 48) { i -> if ((i % 64) < 32) 0xFF4060A0.toInt() else 0xFFC08040.toInt() }
+        val nef = dev.shashinki.develop.TestNef.withRaw(pixels, 64, 48)
+        val decoded = dev.shashinki.develop.NefRaw.decode(nef)
+        val exif = dev.shashinki.develop.NefExif.app1(dev.shashinki.develop.SparseBytes.of(nef))
+        val raw = dev.shashinki.develop.RawSettings(exposure = 1f)
+        val description = GalleryExporter.description("Mono 400", 0.5f) + GalleryExporter.rawNote(raw)
+        val out = GalleryExporter.developRaw(decoded, raw, exif, FilmLook.MONO_400.lut, description, 0.5f)
+        val bitmap = assertNotNull(BitmapFactory.decodeByteArray(out, 0, out.size))
+        assertEquals(64 to 48, bitmap.width to bitmap.height)
+        assertEquals("NIKON D70", JpegMetadata.readExif(out)?.model)
+        assertEquals("Mono 400 50% · raw +1.0 EV", JpegMetadata.readXmpDescription(out))
+        assertEquals(" · raw", GalleryExporter.rawNote(dev.shashinki.develop.RawSettings()))
+    }
 }

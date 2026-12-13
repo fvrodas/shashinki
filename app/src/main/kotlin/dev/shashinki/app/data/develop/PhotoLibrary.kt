@@ -236,11 +236,30 @@ class PhotoLibrary(
         emit(DownloadState.Done(bytes))
     }
 
+    /**
+     * Downloads the whole NEF holding [photo]'s raw data (stage B), with progress; kept like the
+     * originals. @throws IllegalArgumentException if the photo has no raw data
+     */
+    fun downloadRaw(photo: CardPhoto): Flow<DownloadState> = flow {
+        val handle = requireNotNull(photo.rawHandle) { "${photo.filename} has no raw data" }
+        val key = "raw:$handle:${photo.rawSize}"
+        originals[key]?.let {
+            emit(DownloadState.Done(it))
+            return@flow
+        }
+        if (paused.value) throw LibraryPausedException()
+        val bytes = whole(handle, photo.rawSize) { received, total -> emit(DownloadState.Progress(received, total)) }
+        originals.put(key, bytes)
+        emit(DownloadState.Done(bytes))
+    }
+
     /** The whole file. */
-    private suspend fun whole(photo: CardPhoto, progress: suspend (Long, Long) -> Unit): ByteArray {
-        var buf = ByteArray(photo.size.coerceIn(0, Int.MAX_VALUE.toLong()).toInt())
+    private suspend fun whole(photo: CardPhoto, progress: suspend (Long, Long) -> Unit): ByteArray = whole(photo.handle, photo.size, progress)
+
+    private suspend fun whole(handle: Long, size: Long, progress: suspend (Long, Long) -> Unit): ByteArray {
+        var buf = ByteArray(size.coerceIn(0, Int.MAX_VALUE.toLong()).toInt())
         var received = 0L
-        repository.download(photo.handle, photo.size).collect { chunk ->
+        repository.download(handle, size).collect { chunk ->
             val end = chunk.offset + chunk.bytes.size
             val total = maxOf(chunk.total, end)
             if (total > buf.size) buf = buf.copyOf(total.toInt())

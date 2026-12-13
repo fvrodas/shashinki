@@ -7,8 +7,11 @@ import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.core.graphics.createBitmap
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.shashinki.develop.DecodedNef
 import dev.shashinki.develop.JpegMetadata
+import dev.shashinki.develop.RawSettings
 import dev.shashinki.develop.Lut
 import dev.shashinki.develop.LutApplier
 import kotlinx.coroutines.Dispatchers
@@ -59,6 +62,23 @@ interface PhotoExporter {
         strength: Float,
         onProgress: (Float) -> Unit = {},
     ): Exported
+
+    /**
+     * Develops [decoded] raw data with [raw] settings at full size (stage B), applies [lut] at
+     * [strength] and saves it like [export]. [exif] is the NEF's rebuilt EXIF segment, if any.
+     *
+     * @throws ExportException
+     */
+    suspend fun exportRaw(
+        decoded: DecodedNef,
+        raw: RawSettings,
+        exif: ByteArray?,
+        filename: String,
+        lut: Lut,
+        lutName: String,
+        strength: Float,
+        onProgress: (Float) -> Unit = {},
+    ): Exported
 }
 
 /**
@@ -81,6 +101,24 @@ class GalleryExporter @Inject constructor(@ApplicationContext private val contex
         val takenMs = JpegMetadata.readExif(original)?.let { it.dateTimeOriginal ?: it.dateTime }?.let(::exifMillis)
         val description = description(lutName, strength)
         val saved = withContext(Dispatchers.IO) { save(jpeg, name, takenMs, description) }
+        onProgress(1f)
+        return saved
+    }
+
+    override suspend fun exportRaw(
+        decoded: DecodedNef,
+        raw: RawSettings,
+        exif: ByteArray?,
+        filename: String,
+        lut: Lut,
+        lutName: String,
+        strength: Float,
+        onProgress: (Float) -> Unit,
+    ): Exported {
+        val description = description(lutName, strength) + rawNote(raw)
+        val jpeg = developRaw(decoded, raw, exif, lut, description, strength, onProgress)
+        val takenMs = exif?.let(JpegMetadata::readExifSegment)?.let { it.dateTimeOriginal ?: it.dateTime }?.let(::exifMillis)
+        val saved = withContext(Dispatchers.IO) { save(jpeg, displayName(filename, lutName), takenMs, description) }
         onProgress(1f)
         return saved
     }
@@ -184,6 +222,56 @@ class GalleryExporter @Inject constructor(@ApplicationContext private val contex
                     bitmap.recycle()
                 }
             }
+
+        /**
+         * The developed JPEG from raw data, in memory: full-size render, LUT in bands, JPEG at
+         * [QUALITY], with [exif] and an XMP [description]. Pixels stay unrotated (Orientation is in [exif]).
+         */
+        suspend fun developRaw(
+            decoded: DecodedNef,
+            raw: RawSettings,
+            exif: ByteArray?,
+            lut: Lut,
+            description: String,
+            strength: Float,
+            onProgress: (Float) -> Unit = {},
+        ): ByteArray = withContext(Dispatchers.Default) {
+            val image = try {
+                RawRendering.full(decoded, raw) { onProgress(0.5f * it) }
+            } catch (e: OutOfMemoryError) {
+                throw ExportException.OutOfMemory(e)
+            }
+            val bitmap = try {
+                createBitmap(image.width, image.height).also {
+                    it.setPixels(image.pixels, 0, image.width, 0, 0, image.width, image.height)
+                }
+            } catch (e: OutOfMemoryError) {
+                throw ExportException.OutOfMemory(e)
+            }
+            try {
+                applyInBands(bitmap, LutApplier(lut), strength) { onProgress(0.5f + 0.35f * it) }
+                val encoded = ByteArrayOutputStream(image.width * image.height / 2)
+                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, QUALITY, encoded)) throw ExportException.WriteFailed()
+                onProgress(0.9f)
+                val segments = listOfNotNull(exif, JpegMetadata.xmpSegment(description, "Shashinki"))
+                JpegMetadata.splice(encoded.toByteArray(), *segments.toTypedArray())
+            } catch (e: OutOfMemoryError) {
+                throw ExportException.OutOfMemory(e)
+            } finally {
+                bitmap.recycle()
+            }
+        }
+
+        /** " · raw +0.3 EV, warmth +0.20, highlights 0.50" (only the settings that differ from default). */
+        fun rawNote(raw: RawSettings): String {
+            val parts = buildList {
+                add("raw")
+                if (raw.exposure != 0f) add(String.format(java.util.Locale.ROOT, "%+.1f EV", raw.exposure))
+                if (raw.warmth != 0f) add(String.format(java.util.Locale.ROOT, "warmth %+.2f", raw.warmth))
+                if (raw.highlights != 0f) add(String.format(java.util.Locale.ROOT, "highlights %.2f", raw.highlights))
+            }
+            return " · " + parts.joinToString(" ")
+        }
 
         /** Applies the LUT to [bitmap] in place, [BAND_ROWS] rows at a time through one reused buffer. */
         private suspend fun applyInBands(bitmap: Bitmap, applier: LutApplier, strength: Float, onProgress: (Float) -> Unit) {

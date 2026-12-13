@@ -95,6 +95,7 @@ private fun ShootRoute(
             onDismiss = { showSettings = false },
             details = details,
             onLoadDetails = settingsVm::loadDetails,
+            onDevelopMethod = settingsVm::setDevelopMethod,
         )
     }
     // Ask once for notifications (API 33+) when a run starts; the run works either way.
@@ -161,6 +162,7 @@ private fun ShootRoute(
             onStrength = developVm::setStrength,
             onChangeLut = { developVm.back() },
             onExport = export,
+            onRaw = developVm::setRaw,
         )
     }
     val presetText = presetMessageText()
@@ -229,6 +231,7 @@ private fun developMessageText(): (DevelopMessage) -> String {
             is DevelopMessage.Deleted -> resources.getString(R.string.develop_lut_deleted, m.name)
             is DevelopMessage.Imported -> importSummaryText(m.summary, resources)
             is DevelopMessage.Exported -> resources.getString(R.string.develop_exported, m.result.displayName)
+            is DevelopMessage.RawFallback -> resources.getString(R.string.develop_raw_fallback, m.error.message ?: m.error.javaClass.simpleName)
         }
     }
 }

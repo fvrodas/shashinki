@@ -23,6 +23,15 @@ import javax.inject.Singleton
  */
 data class PlanFields(val every: String = "10", val count: String = "10", val delay: String = "0")
 
+/** How the Develop tab develops NEFs. */
+enum class DevelopMethod {
+    /** The full-size JPEG preview inside the NEF (stage A, D47): fast, the camera's own rendering. */
+    PREVIEW,
+
+    /** The raw sensor data (stage B, D48): the whole NEF is downloaded and decoded; adds exposure, warmth, highlights. */
+    RAW,
+}
+
 data class Settings(
     /** Keep the display on while the Shoot screen is visible. */
     val keepScreenOn: Boolean = true,
@@ -30,6 +39,8 @@ data class Settings(
     val vibrateOnShot: Boolean = false,
     /** The plan last started; the default for the next run. */
     val lastPlan: PlanFields = PlanFields(),
+    /** How NEFs are developed. */
+    val developMethod: DevelopMethod = DevelopMethod.PREVIEW,
 )
 
 interface SettingsStore {
@@ -40,6 +51,8 @@ interface SettingsStore {
     suspend fun setVibrateOnShot(on: Boolean)
 
     suspend fun saveLastPlan(plan: PlanFields)
+
+    suspend fun setDevelopMethod(method: DevelopMethod)
 }
 
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
@@ -63,6 +76,7 @@ class DataStoreSettings @Inject constructor(
                     count = p[PLAN_COUNT] ?: defaults.lastPlan.count,
                     delay = p[PLAN_DELAY_CLOCK] ?: p[PLAN_DELAY]?.let(::legacyToClockDigits) ?: defaults.lastPlan.delay,
                 ),
+                developMethod = p[DEVELOP_METHOD]?.let { name -> DevelopMethod.entries.firstOrNull { it.name == name } } ?: defaults.developMethod,
             )
         }
         .stateIn(scope, SharingStarted.Eagerly, Settings())
@@ -83,7 +97,12 @@ class DataStoreSettings @Inject constructor(
         }
     }
 
+    override suspend fun setDevelopMethod(method: DevelopMethod) {
+        store.edit { it[DEVELOP_METHOD] = method.name }
+    }
+
     private companion object {
+        val DEVELOP_METHOD = stringPreferencesKey("develop_method")
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
         val VIBRATE = booleanPreferencesKey("vibrate_on_shot")
         val PLAN_EVERY = stringPreferencesKey("plan_every")

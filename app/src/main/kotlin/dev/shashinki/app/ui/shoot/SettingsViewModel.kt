@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.shashinki.app.data.CameraRepository
+import dev.shashinki.app.data.DevelopMethod
 import dev.shashinki.app.data.Settings
 import dev.shashinki.app.data.SettingsStore
 import kotlinx.coroutines.CancellationException
@@ -43,5 +44,9 @@ class SettingsViewModel @Inject constructor(
 
     fun setVibrate(on: Boolean) {
         viewModelScope.launch { store.setVibrateOnShot(on) }
+    }
+
+    fun setDevelopMethod(method: DevelopMethod) {
+        viewModelScope.launch { store.setDevelopMethod(method) }
     }
 }

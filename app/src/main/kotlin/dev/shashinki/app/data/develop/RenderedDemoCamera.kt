@@ -13,7 +13,12 @@ import androidx.core.graphics.scale
 import dev.shashinki.app.data.DemoCamera
 import dev.shashinki.develop.ExifData
 import dev.shashinki.develop.JpegMetadata
+import dev.shashinki.develop.CameraColour
+import dev.shashinki.develop.NikonEncoder
 import dev.shashinki.develop.Rational
+import dev.shashinki.develop.RawDeveloper
+import dev.shashinki.develop.RawMeta
+import dev.shashinki.develop.RawSynth
 import dev.shashinki.develop.TiffWriter
 import dev.shashinki.ptp.nikon.fake.FakeCamera
 import dev.shashinki.ptp.nikon.fake.FakeCard
@@ -92,6 +97,7 @@ class RenderedDemoCamera @Inject constructor() : DemoCamera {
         scene.draw(Canvas(bitmap), WIDTH.toFloat(), HEIGHT.toFloat())
         val preview = jpeg(bitmap, 75)
         val thumbJpeg = thumbnail(bitmap)
+        val scenePixels = IntArray(WIDTH * HEIGHT).also { bitmap.getPixels(it, 0, WIDTH, 0, 0, WIDTH, HEIGHT) }
         val small = createBitmap(160, 120).also { Canvas(it).drawBitmap(bitmap.scale(160, 120), 0f, 0f, null) }
         val px = IntArray(160 * 120).also { small.getPixels(it, 0, 160, 0, 0, 160, 120) }
         val rgb = ByteArray(px.size * 3).also { b ->
@@ -103,14 +109,22 @@ class RenderedDemoCamera @Inject constructor() : DemoCamera {
         }
         small.recycle()
         bitmap.recycle()
-        val raw = ByteArray(DEMO_RAW_BYTES) { (it * 31).toByte() }
+        // Real raw data: the scene as a D70-like BGGR mosaic, so the raw method (stage B) works in the demo.
+        val (matrix, _) = CameraColour.forModel("NIKON D70")
+        val crop = RawDeveloper.centredCrop(SENSOR_W, SENSOR_H, WIDTH, HEIGHT)
+        val meta = RawMeta("NIKON D70", intArrayOf(2, 1, 1, 0), 0, 4095, DEMO_WB, true, matrix, crop)
+        val raw = NikonEncoder.encode(RawSynth.mosaic(scenePixels, WIDTH, HEIGHT, meta, SENSOR_W, SENSOR_H), SENSOR_W, SENSOR_H)
+        val levels = IntArray(3) { (DEMO_WB[it] * 256).toInt() }
+        val colorBalance = "0103".encodeToByteArray() + ByteArray(16) + levels.let { (r, g, b) ->
+            byteArrayOf((r shr 8).toByte(), r.toByte(), (g shr 8).toByte(), g.toByte(), (b shr 8).toByte(), b.toByte(), (g shr 8).toByte(), g.toByte())
+        }
         // Two passes: the IFDs come first in the file but point at data written after them.
         var at = mapOf("thumb" to 0L, "preview" to 0L, "raw" to 0L)
         var bytes = ByteArray(0)
         repeat(2) {
             val w = TiffWriter(big = true)
             val makerNote = TiffWriter(big = true).run {
-                val ifd = ifd(listOf(short(0x0093, 1)))
+                val ifd = ifd(listOf(short(0x0093, 1), undefined(0x0096, NikonEncoder.identityTable()), undefined(0x0097, colorBalance)))
                 byteArrayOf('N'.code.toByte(), 'i'.code.toByte(), 'k'.code.toByte(), 'o'.code.toByte(), 'n'.code.toByte(), 0, 2, 0x10, 0, 0) + finish(ifd)
             }
             val exif = w.ifd(
@@ -123,7 +137,7 @@ class RenderedDemoCamera @Inject constructor() : DemoCamera {
             val sub1 = w.ifd(listOf(w.long(0x00FE, 1), w.short(0x0103, 6), w.long(0x0201, at.getValue("preview")), w.long(0x0202, preview.size.toLong())))
             val sub2 = w.ifd(
                 listOf(
-                    w.long(0x00FE, 0), w.long(0x0100, 3_040), w.long(0x0101, 2_014), w.short(0x0102, 12), w.short(0x0103, 34_713),
+                    w.long(0x00FE, 0), w.long(0x0100, SENSOR_W.toLong()), w.long(0x0101, SENSOR_H.toLong()), w.short(0x0102, 12), w.short(0x0103, 34_713),
                     w.long(0x0111, at.getValue("raw")), w.long(0x0117, raw.size.toLong()), w.short(0x828D, 2, 2), w.byte(0x828E, 2, 1, 1, 0),
                 ),
             )
@@ -145,8 +159,8 @@ class RenderedDemoCamera @Inject constructor() : DemoCamera {
             data = bytes,
             thumb = thumbJpeg,
             captureDate = ptpDate(time),
-            width = 3_040,
-            height = 2_014,
+            width = SENSOR_W.toLong(),
+            height = SENSOR_H.toLong(),
         )
     }
 
@@ -258,8 +272,12 @@ class RenderedDemoCamera @Inject constructor() : DemoCamera {
         const val WIDTH = 1200
         const val DEMO_INFO_DELAY_MS = 80L
 
-        /** Filler for the demo NEFs' raw strip; only its position matters. */
-        const val DEMO_RAW_BYTES = 200_000
+        /** The demo NEFs' sensor: the rendered frame plus a border, like the D70's 3040×2014 around 3008×2000. */
+        const val SENSOR_W = 1_216 // WIDTH + 16
+        const val SENSOR_H = 806 // HEIGHT + 6
+
+        /** As-shot white balance written into the demo NEFs' ColorBalance. */
+        val DEMO_WB = floatArrayOf(1.9f, 1f, 1.45f)
         const val HEIGHT = 800
         val PTP_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss")
         val EXIF_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss")

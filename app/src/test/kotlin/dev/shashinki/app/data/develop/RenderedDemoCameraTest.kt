@@ -53,6 +53,18 @@ class RenderedDemoCameraTest {
             assertEquals(1200 to 800, p.width to p.height)
             assertEquals("NIKON D70", assertNotNull(dev.shashinki.develop.NefExif.app1(dev.shashinki.develop.SparseBytes.of(nef))).let { JpegMetadata.readExifSegment(it)?.model })
 
+            // ... and real raw data that develops to the same scene (stage B).
+            val decoded = dev.shashinki.develop.NefRaw.decode(nef)
+            assertTrue(decoded.meta.wbFromFile)
+            val dev = dev.shashinki.develop.RawDeveloper(decoded.raw, decoded.meta)
+            assertEquals(1200 to 800, dev.fullWidth to dev.fullHeight)
+            val half = IntArray(dev.halfWidth * dev.halfHeight).also { dev.renderHalf(it) }
+            val px = IntArray(1).also { p.getPixels(it, 0, 1, 600, 400, 1, 1) }[0]
+            val got = half[200 * dev.halfWidth + 300]
+            for (shift in intArrayOf(16, 8, 0)) {
+                assertTrue(kotlin.math.abs(((px shr shift) and 0xFF) - ((got shr shift) and 0xFF)) <= 24, "%06X vs %06X".format(px and 0xFFFFFF, got and 0xFFFFFF))
+            }
+
             // A shot renders a new photo with the current exposure.
             fake.iso = 800
             val shot = cam.capture()

@@ -24,7 +24,13 @@ data class CardPhoto(
     val rawSibling: Boolean = false,
     /** `false` for a placeholder whose ObjectInfo hasn't been read yet (L1). */
     val loaded: Boolean = true,
+    /** The NEF holding this photo's raw data (itself for a lone NEF, the sibling for a pair), or `null`. */
+    val rawHandle: Long? = null,
+    val rawSize: Long = 0,
 ) {
+    /** Whether the raw data can be developed (stage B). */
+    val hasRaw: Boolean get() = loaded && rawHandle != null
+
     val captured: PtpDateTime? get() = PtpDateTime.parse(captureDate)
 
     /** JPEGs, and lone NEFs through their embedded preview (D47). */
@@ -47,17 +53,17 @@ data class CardPhoto(
         fun from(objects: List<CardObject>): List<CardPhoto> {
             fun stem(o: CardObject) = o.info.parent to o.filename.substringBeforeLast('.').lowercase()
             val jpegStems = objects.filter { it.kind == ObjectKind.JPEG }.mapTo(HashSet(), ::stem)
-            val rawStems = objects.filter { it.kind == ObjectKind.RAW }.mapTo(HashSet(), ::stem)
+            val raws = objects.filter { it.kind == ObjectKind.RAW }.associateBy(::stem)
             return objects.mapNotNull { o ->
                 when (o.kind) {
-                    ObjectKind.JPEG -> photo(o, rawSibling = stem(o) in rawStems)
-                    ObjectKind.RAW -> if (stem(o) in jpegStems) null else photo(o)
+                    ObjectKind.JPEG -> photo(o, raw = raws[stem(o)])
+                    ObjectKind.RAW -> if (stem(o) in jpegStems) null else photo(o, raw = o)
                     ObjectKind.OTHER -> null
                 }
             }
         }
 
-        private fun photo(o: CardObject, rawSibling: Boolean = false) = CardPhoto(
+        private fun photo(o: CardObject, raw: CardObject? = null) = CardPhoto(
             handle = o.handle,
             filename = o.filename,
             captureDate = o.info.captureDate,
@@ -65,7 +71,9 @@ data class CardPhoto(
             height = o.info.imageHeight,
             size = o.size,
             kind = o.kind,
-            rawSibling = rawSibling,
+            rawSibling = raw != null && raw !== o,
+            rawHandle = raw?.handle,
+            rawSize = raw?.size ?: 0,
         )
     }
 }

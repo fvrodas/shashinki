@@ -25,6 +25,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import dev.shashinki.app.R
+import dev.shashinki.app.data.DevelopMethod
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
 import dev.shashinki.app.data.Settings
 import dev.shashinki.app.ui.components.InstrumentButton
 import dev.shashinki.app.ui.components.Meta
@@ -33,7 +36,7 @@ import dev.shashinki.app.ui.components.Sheet
 import dev.shashinki.app.ui.theme.Shashinki
 import dev.shashinki.app.ui.theme.SquareShape
 
-/** App settings, in a sheet: there are only two switches (see D20). */
+/** App settings, in a sheet: a few switches and choices (see D20, D27). */
 @Composable
 fun SettingsDialog(
     settings: Settings,
@@ -42,6 +45,7 @@ fun SettingsDialog(
     onDismiss: () -> Unit,
     details: String? = null,
     onLoadDetails: () -> Unit = {},
+    onDevelopMethod: (DevelopMethod) -> Unit = {},
 ) {
     Sheet(onDismiss = onDismiss, title = stringResource(R.string.settings), closeLabel = stringResource(R.string.done)) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(0.dp)) {
@@ -49,6 +53,8 @@ fun SettingsDialog(
             SwitchRow(stringResource(R.string.settings_keep_screen_on), settings.keepScreenOn, onKeepScreenOn, "setting-screen")
             Rule()
             SwitchRow(stringResource(R.string.settings_vibrate), settings.vibrateOnShot, onVibrate, "setting-vibrate")
+            Rule()
+            DevelopMethodRow(settings.developMethod, onDevelopMethod)
             Rule()
             Text(
                 stringResource(R.string.settings_plan_note),
@@ -89,6 +95,43 @@ private fun CameraDetails(details: String?, onLoad: () -> Unit) {
                 Modifier.fillMaxWidth(),
             )
         }
+    }
+}
+
+/** "Develop NEFs from": the camera preview (fast) or the raw sensor data (slower, more latitude). */
+@Composable
+private fun DevelopMethodRow(current: DevelopMethod, onSelect: (DevelopMethod) -> Unit) {
+    val c = Shashinki.colors
+    Column(Modifier.fillMaxWidth().padding(vertical = 12.dp).selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.settings_develop_method), style = Shashinki.type.md)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (method in DevelopMethod.entries) {
+                val selected = method == current
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .background(if (selected) c.fg else c.bg, SquareShape)
+                        .border(1.dp, if (selected) c.fg else c.ruleStrong, SquareShape)
+                        .selectable(selected = selected, role = Role.RadioButton) { onSelect(method) }
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .testTag("setting-develop-${method.name}"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        stringResource(if (method == DevelopMethod.PREVIEW) R.string.settings_develop_preview else R.string.settings_develop_raw).uppercase(),
+                        style = Shashinki.type.sm,
+                        color = if (selected) c.bg else c.fg,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+        Text(
+            stringResource(if (current == DevelopMethod.PREVIEW) R.string.settings_develop_preview_note else R.string.settings_develop_raw_note),
+            style = Shashinki.type.sm,
+            color = c.muted,
+        )
     }
 }
 

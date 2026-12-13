@@ -46,6 +46,9 @@ import dev.shashinki.app.ui.components.LinkButton
 import dev.shashinki.app.ui.components.Meta
 import dev.shashinki.app.ui.components.Rule
 import dev.shashinki.app.ui.theme.Shashinki
+import dev.shashinki.develop.RawSettings
+import androidx.compose.ui.graphics.Color
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
@@ -72,6 +75,7 @@ internal fun EditorPane(state: DevelopUiState, wide: Boolean, actions: DevelopAc
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                     PhotoHeader(state, actions.onBack)
                     Controls(lut.name, strength, onStrength, actions.onChangeLut, ready)
+                    state.raw?.let { RawControls(state.photo?.key, it, actions.onRaw, state.exporting == null) }
                 }
                 ExportRow(state.exporting, actions.onExport)
             }
@@ -82,10 +86,79 @@ internal fun EditorPane(state: DevelopUiState, wide: Boolean, actions: DevelopAc
                 PhotoHeader(state, actions.onBack)
                 Preview(state, strength)
                 Controls(lut.name, strength, onStrength, actions.onChangeLut, ready)
+                state.raw?.let { RawControls(state.photo?.key, it, actions.onRaw, state.exporting == null) }
             }
             ExportRow(state.exporting, actions.onExport)
         }
     }
+}
+
+/** Raw adjustments (stage B): exposure, warmth, highlights. Applied before the look. */
+@Composable
+private fun RawControls(photoKey: String?, initial: RawSettings, onRaw: (RawSettings) -> Unit, enabled: Boolean) {
+    var raw by remember(photoKey) { mutableStateOf(initial) }
+    val set = { next: RawSettings ->
+        raw = next
+        onRaw(next)
+    }
+    Column(Modifier.fillMaxWidth().padding(top = 16.dp).testTag("editor-raw"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Rule()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Meta(stringResource(R.string.develop_raw_title), Modifier.weight(1f))
+            LinkButton(stringResource(R.string.develop_reset), { set(RawSettings()) }, Modifier.testTag("editor-raw-reset"))
+        }
+        RawSlider(
+            stringResource(R.string.develop_exposure),
+            stringResource(R.string.develop_ev, String.format(Locale.ROOT, "%+.1f", raw.exposure)),
+            raw.exposure, -2f..2f, steps = 39, enabled, "editor-exposure",
+        ) { set(raw.copy(exposure = (it * 10).roundToInt() / 10f)) }
+        RawSlider(
+            stringResource(R.string.develop_warmth),
+            String.format(Locale.ROOT, "%+d", (raw.warmth * 100).roundToInt()),
+            raw.warmth, -1f..1f, steps = 39, enabled, "editor-warmth",
+        ) { set(raw.copy(warmth = (it * 20).roundToInt() / 20f)) }
+        RawSlider(
+            stringResource(R.string.develop_highlights),
+            stringResource(R.string.develop_percent, (raw.highlights * 100).roundToInt()),
+            raw.highlights, 0f..1f, steps = 19, enabled, "editor-highlights",
+        ) { set(raw.copy(highlights = (it * 20).roundToInt() / 20f)) }
+    }
+}
+
+@Composable
+private fun RawSlider(
+    label: String,
+    value: String,
+    current: Float,
+    range: ClosedFloatingPointRange<Float>,
+    steps: Int,
+    enabled: Boolean,
+    tag: String,
+    onChange: (Float) -> Unit,
+) {
+    val c = Shashinki.colors
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Meta(label, Modifier.weight(1f))
+        Meta(value, color = c.fg)
+    }
+    Slider(
+        value = current,
+        onValueChange = onChange,
+        valueRange = range,
+        steps = steps,
+        enabled = enabled,
+        colors = SliderDefaults.colors(
+            thumbColor = c.fg,
+            activeTrackColor = c.fg,
+            inactiveTrackColor = c.ruleStrong,
+            activeTickColor = Color.Transparent,
+            inactiveTickColor = Color.Transparent,
+            disabledThumbColor = c.dim,
+            disabledActiveTrackColor = c.dim,
+            disabledInactiveTrackColor = c.rule,
+        ),
+        modifier = Modifier.fillMaxWidth().semantics { contentDescription = label }.testTag(tag),
+    )
 }
 
 /** The Export button, or the export's progress while it runs. */

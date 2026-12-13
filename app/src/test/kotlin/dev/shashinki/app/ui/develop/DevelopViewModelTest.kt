@@ -5,6 +5,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import dev.shashinki.app.data.CameraRepository
 import dev.shashinki.app.data.FakeCameraLink
+import dev.shashinki.app.data.develop.CardPhoto
 import dev.shashinki.app.data.develop.ExportException
 import dev.shashinki.app.data.develop.Exported
 import dev.shashinki.app.data.develop.ImageDecoder
@@ -61,10 +62,35 @@ private class FakeDecoder : ImageDecoder {
     }
 }
 
+/** Settings in memory. */
+internal class FakeSettingsStore(method: dev.shashinki.app.data.DevelopMethod = dev.shashinki.app.data.DevelopMethod.PREVIEW) : dev.shashinki.app.data.SettingsStore {
+    override val settings = MutableStateFlow(dev.shashinki.app.data.Settings(developMethod = method))
+    override suspend fun setKeepScreenOn(on: Boolean) = Unit
+    override suspend fun setVibrateOnShot(on: Boolean) = Unit
+    override suspend fun saveLastPlan(plan: dev.shashinki.app.data.PlanFields) = Unit
+    override suspend fun setDevelopMethod(method: dev.shashinki.app.data.DevelopMethod) {
+        settings.value = settings.value.copy(developMethod = method)
+    }
+}
+
 /** Records exports instead of writing to the gallery. */
 internal class FakeExporter : PhotoExporter {
     val calls = java.util.Collections.synchronizedList(mutableListOf<Triple<String, String, Float>>())
+    val rawCalls = java.util.Collections.synchronizedList(mutableListOf<dev.shashinki.develop.RawSettings>())
     var fail: Exception? = null
+    override suspend fun exportRaw(
+        decoded: dev.shashinki.develop.DecodedNef,
+        raw: dev.shashinki.develop.RawSettings,
+        exif: ByteArray?,
+        filename: String,
+        lut: Lut,
+        lutName: String,
+        strength: Float,
+        onProgress: (Float) -> Unit,
+    ): Exported {
+        rawCalls += raw
+        return Exported("content://media/2", "raw.jpg")
+    }
     override suspend fun export(original: ByteArray, filename: String, lut: Lut, lutName: String, strength: Float, onProgress: (Float) -> Unit): Exported {
         onProgress(0.5f)
         fail?.let { throw it }
@@ -103,6 +129,7 @@ class DevelopViewModelTest {
     private val decoder = FakeDecoder()
     private val luts = FakeLutStore()
     private val exporter = FakeExporter()
+    private val settings = FakeSettingsStore()
 
     @Before
     fun setUp() {
@@ -113,7 +140,7 @@ class DevelopViewModelTest {
         }
         repo = CameraRepository(link, testCameraConfig, scope)
         library = PhotoLibrary(repo, running, scope)
-        vm = DevelopViewModel(library, decoder, luts, exporter, scope, SavedStateHandle())
+        vm = DevelopViewModel(library, decoder, luts, exporter, scope, settings, SavedStateHandle())
     }
 
     @After
@@ -229,7 +256,7 @@ class DevelopViewModelTest {
         vm.select(jpeg)
         await { it.step == DevelopStep.PICKER }
         val saved = SavedStateHandle(mapOf("develop.photo" to jpeg.key))
-        val restored = DevelopViewModel(library, decoder, luts, exporter, scope, saved)
+        val restored = DevelopViewModel(library, decoder, luts, exporter, scope, settings, saved)
         try {
             val s = withTimeout(5_000) { restored.state.first { it.step == DevelopStep.PICKER } }
             assertEquals(jpeg, s.photo)
@@ -312,7 +339,7 @@ class DevelopViewModelTest {
     fun `the look and strength come back after process death`() = runBlocking<Unit> {
         val jpeg = photos().first { it.kind == ObjectKind.JPEG }
         val saved = SavedStateHandle(mapOf("develop.photo" to jpeg.key, "develop.lut" to FilmLook.MONO_400.id, "develop.strength" to 0.4f))
-        val restored = DevelopViewModel(library, decoder, luts, exporter, scope, saved)
+        val restored = DevelopViewModel(library, decoder, luts, exporter, scope, settings, saved)
         try {
             val s = withTimeout(5_000) { restored.state.first { it.step == DevelopStep.EDITOR } }
             assertEquals("Mono 400", s.lut?.name)
@@ -344,5 +371,66 @@ class DevelopViewModelTest {
         val message = async(start = CoroutineStart.UNDISPATCHED) { withTimeout(5_000) { vm.messages.first() } }
         vm.export()
         assertIs<ExportException.NoSpace>(assertIs<DevelopMessage.Failed>(message.await()).error)
+    }
+
+    private suspend fun addRawNef(name: String = "DSC_5056.NEF"): CardPhoto {
+        val pixels = IntArray(64 * 48) { 0xFF8899AA.toInt() }
+        link.cameras.getValue("d70").card.add(
+            FakeObject(name, dev.shashinki.ptp.Ptp.OFC_UNDEFINED, dev.shashinki.develop.TestNef.withRaw(pixels, 64, 48), captureDate = FakeObject.date(98)),
+        )
+        library.refresh()
+        return withTimeout(5_000) {
+            vm.state.first { s -> (s.library as? LibraryState.Ready)?.let { r -> r.pending == 0 && r.photos.any { it.filename == name } } == true }
+        }.let { (it.library as LibraryState.Ready).photos.first { p -> p.filename == name } }
+    }
+
+    @Test
+    fun `with the raw method a NEF is developed from its sensor data`() = runBlocking<Unit> {
+        settings.setDevelopMethod(dev.shashinki.app.data.DevelopMethod.RAW)
+        val nef = addRawNef()
+        decoder.rendered.clear()
+        vm.select(nef)
+        val s = await { it.step == DevelopStep.PICKER }
+        assertEquals(dev.shashinki.develop.RawSettings(), s.raw)
+        // The half-size raw render (32 × 24 for a 64 × 48 crop) became the preview.
+        assertEquals(32 to 24, decoder.rendered.first().width to decoder.rendered.first().height)
+
+        vm.chooseLut(s.luts.first())
+        await { it.step == DevelopStep.EDITOR }
+        val before = decoder.rendered.size
+        vm.setRaw(dev.shashinki.develop.RawSettings(exposure = 1f))
+        withTimeout(5_000) { while (decoder.rendered.size < before + 2) kotlinx.coroutines.delay(10) } // preview + graded
+        assertEquals(1f, vm.state.value.raw?.exposure)
+
+        val message = async(start = CoroutineStart.UNDISPATCHED) { withTimeout(5_000) { vm.messages.first() } }
+        vm.export()
+        assertIs<DevelopMessage.Exported>(message.await())
+        assertEquals(listOf(dev.shashinki.develop.RawSettings(exposure = 1f)), exporter.rawCalls)
+        assertTrue(exporter.calls.isEmpty())
+    }
+
+    @Test
+    fun `undecodable raw data falls back to the camera preview`() = runBlocking<Unit> {
+        settings.setDevelopMethod(dev.shashinki.app.data.DevelopMethod.RAW)
+        link.cameras.getValue("d70").card.add(
+            FakeObject("DSC_5055.NEF", dev.shashinki.ptp.Ptp.OFC_UNDEFINED, dev.shashinki.develop.TestNef.build(), captureDate = FakeObject.date(97)),
+        )
+        library.refresh()
+        val nef = withTimeout(5_000) {
+            vm.state.first { s -> (s.library as? LibraryState.Ready)?.let { r -> r.pending == 0 && r.photos.any { it.filename == "DSC_5055.NEF" } } == true }
+        }.let { (it.library as LibraryState.Ready).photos.first { p -> p.filename == "DSC_5055.NEF" } }
+        val message = async(start = CoroutineStart.UNDISPATCHED) { withTimeout(5_000) { vm.messages.first() } }
+        vm.select(nef)
+        assertIs<DevelopMessage.RawFallback>(message.await())
+        val s = await { it.step == DevelopStep.PICKER }
+        assertNull(s.raw)
+        assertEquals("NIKON D70", s.exif?.model)
+    }
+
+    @Test
+    fun `the preview method ignores raw data`() = runBlocking<Unit> {
+        val nef = addRawNef()
+        vm.select(nef)
+        assertNull(await { it.step == DevelopStep.PICKER }.raw)
     }
 }

@@ -1,6 +1,9 @@
 package dev.shashinki.app.data.develop
 
+import dev.shashinki.develop.DecodedNef
 import dev.shashinki.develop.Lut
+import dev.shashinki.develop.RawDeveloper
+import dev.shashinki.develop.RawSettings
 import dev.shashinki.develop.LutApplier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -42,6 +45,64 @@ class PixelImage(val width: Int, val height: Int, val pixels: IntArray) {
             }
         }
         return PixelImage(w, h, out)
+    }
+}
+
+/** This image turned upright from an EXIF [orientation] (1..8); 1 returns it unchanged. */
+fun PixelImage.oriented(orientation: Int): PixelImage {
+    if (orientation !in 2..8) return this
+    val w = width
+    val h = height
+    val swap = orientation >= 5
+    val ow = if (swap) h else w
+    val oh = if (swap) w else h
+    val out = IntArray(ow * oh)
+    for (y in 0 until oh) for (x in 0 until ow) {
+        val (sx, sy) = when (orientation) {
+            2 -> (w - 1 - x) to y
+            3 -> (w - 1 - x) to (h - 1 - y)
+            4 -> x to (h - 1 - y)
+            5 -> y to x
+            6 -> y to (h - 1 - x)
+            7 -> (w - 1 - y) to (h - 1 - x)
+            else -> (w - 1 - y) to x // 8
+        }
+        out[y * ow + x] = pixels[sy * w + sx]
+    }
+    return PixelImage(ow, oh, out)
+}
+
+/** Develops raw data (stage B) on [Dispatchers.Default], one band of rows per core. */
+object RawRendering {
+    private val cores = Runtime.getRuntime().availableProcessors().coerceIn(1, 8)
+
+    /** Half size (one pixel per 2×2 block): for previews. */
+    suspend fun half(decoded: DecodedNef, settings: RawSettings): PixelImage = withContext(Dispatchers.Default) {
+        val dev = RawDeveloper(decoded.raw, decoded.meta, settings)
+        val out = IntArray(dev.halfWidth * dev.halfHeight)
+        bands(dev.halfHeight) { from, to -> dev.renderHalf(out, from, to) }
+        PixelImage(dev.halfWidth, dev.halfHeight, out)
+    }
+
+    /** Full size, demosaiced: for export. [onProgress] gets 0..1. */
+    suspend fun full(decoded: DecodedNef, settings: RawSettings, onProgress: (Float) -> Unit = {}): PixelImage = withContext(Dispatchers.Default) {
+        val dev = RawDeveloper(decoded.raw, decoded.meta, settings)
+        val out = IntArray(dev.fullWidth * dev.fullHeight)
+        val done = java.util.concurrent.atomic.AtomicInteger()
+        bands(dev.fullHeight, pieces = cores * 4) { from, to ->
+            dev.renderFull(out, from, to)
+            onProgress(done.addAndGet(to - from).toFloat() / dev.fullHeight)
+        }
+        PixelImage(dev.fullWidth, dev.fullHeight, out)
+    }
+
+    private suspend fun bands(rows: Int, pieces: Int = cores, block: (Int, Int) -> Unit) = coroutineScope {
+        val n = pieces.coerceAtMost(rows).coerceAtLeast(1)
+        for (b in 0 until n) {
+            val from = rows * b / n
+            val to = rows * (b + 1) / n
+            launch(Dispatchers.Default) { block(from, to) }
+        }
     }
 }
 

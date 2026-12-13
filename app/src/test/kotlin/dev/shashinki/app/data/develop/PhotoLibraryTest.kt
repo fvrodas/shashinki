@@ -318,4 +318,22 @@ class PhotoLibraryTest {
         assertFailsWith<RawException.NotNef> { lib.download(fakeNef).toList() }
         assertFalse(lib.isDownloaded(fakeNef))
     }
+
+    @Test
+    fun `pairs and lone NEFs know their raw file, and the raw download is the whole NEF`() = runBlocking<Unit> {
+        val (fake, _, lib) = setup()
+        val photos = lib.ready(3).photos
+        val lone = photos.first { it.fromPreview }
+        val pair = photos.first { it.rawSibling }
+        val plain = photos.first { !it.rawSibling && !it.fromPreview }
+        assertEquals(lone.handle, lone.rawHandle)
+        assertTrue(pair.rawHandle != null && pair.rawHandle != pair.handle)
+        assertNull(plain.rawHandle)
+        assertTrue(pair.hasRaw && lone.hasRaw && !plain.hasRaw)
+        val nef = assertIs<DownloadState.Done>(lib.downloadRaw(pair).last()).bytes
+        assertContentEquals(FakeObject.pattern(6_000, "DSC_0002.NEF".hashCode()), nef)
+        val sent = fake.objectBytesSent
+        assertIs<DownloadState.Done>(lib.downloadRaw(pair).toList().single()) // from memory
+        assertEquals(sent, fake.objectBytesSent)
+    }
 }

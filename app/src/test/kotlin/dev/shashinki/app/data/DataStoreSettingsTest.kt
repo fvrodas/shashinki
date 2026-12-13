@@ -30,5 +30,8 @@ class DataStoreSettingsTest {
         store.saveLastPlan(PlanFields("130", "120", "5"))
         val s = withTimeout(5_000) { store.settings.first { it.vibrateOnShot && !it.keepScreenOn && it.lastPlan.count == "120" } }
         assertEquals(PlanFields("130", "120", "5"), s.lastPlan)
+        assertEquals(DevelopMethod.PREVIEW, s.developMethod)
+        store.setDevelopMethod(DevelopMethod.RAW)
+        withTimeout(5_000) { store.settings.first { it.developMethod == DevelopMethod.RAW } }
     }
 }

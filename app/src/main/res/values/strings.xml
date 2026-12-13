@@ -296,4 +296,17 @@
     <string name="develop_pending">Reading this photo\'s details</string>
     <string name="develop_from_preview">RAW: developed from the camera\'s full-size preview inside the NEF</string>
     <string name="error_nef_preview">This NEF has no preview the phone can use</string>
+    <string name="settings_develop_method">Develop NEFs from</string>
+    <string name="settings_develop_preview">Camera preview</string>
+    <string name="settings_develop_raw">Raw data</string>
+    <string name="settings_develop_preview_note">Fast: uses the full-size JPEG the camera stores inside each NEF, about 1 s to read on a D70.</string>
+    <string name="settings_develop_raw_note">More latitude: reads the whole NEF (about 6 s on a D70) and decodes the sensor data on the phone, with exposure, warmth and highlight controls. Experimental.</string>
+    <string name="develop_raw_fallback">Couldn\'t decode the raw data (%1$s); using the camera preview instead</string>
+    <string name="develop_from_raw">RAW: developed from the sensor data</string>
+    <string name="develop_raw_title">Raw</string>
+    <string name="develop_exposure">Exposure</string>
+    <string name="develop_warmth">Warmth</string>
+    <string name="develop_highlights">Highlights</string>
+    <string name="develop_reset">Reset</string>
+    <string name="develop_ev">%1$s EV</string>
 </resources>
