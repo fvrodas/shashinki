@@ -148,7 +148,7 @@ Implements `docs/DEVELOP_PLAN.md`; one commit per milestone. The task lists live
 
 Plan: `docs/DEVELOP_PLAN.md` §7. Stage A first; stage B only after the decision gate.
 
-- [ ] R1 NEF probe: `TiffReader`, `NefLayout`, NEF section in Camera details → Card
+- [x] R1 NEF probe: `Tiff` reader, `NefLayout`, NEF section in Camera details → Card
   - [ ] Manual: probe a D70 NEF, record its layout in `docs/PROTOCOL.md`
 - [ ] R2 Develop lone NEFs from the embedded preview (byte-range reads, rebuilt EXIF)
 - [ ] Decision gate: stop after stage A, or decode raw

@@ -1,6 +1,9 @@
 package dev.shashinki.app.data
 
 import dev.shashinki.ptp.PropForm
+import dev.shashinki.develop.NefLayout
+import dev.shashinki.develop.NefParse
+import dev.shashinki.develop.SparseBytes
 import dev.shashinki.ptp.Ptp
 import dev.shashinki.ptp.PtpProtocolException
 import dev.shashinki.ptp.PtpResponseException
@@ -255,7 +258,13 @@ class CameraRepository @Inject constructor(
                 ),
             )
         }
-        val sample = objects.firstOrNull { it.kind == ObjectKind.JPEG } ?: objects.firstOrNull() ?: return
+        val sample = objects.firstOrNull { it.kind == ObjectKind.JPEG } ?: objects.firstOrNull()
+        if (sample != null) appendTiming(cam, sample)
+        appendNefReport(cam, objects.firstOrNull { it.kind == ObjectKind.RAW })
+    }
+
+    /** Times one GetThumb and one GetPartialObject of up to 512 KB. */
+    private suspend fun StringBuilder.appendTiming(cam: NikonCamera, sample: CardObject) {
         try {
             val (thumb, thumbTime) = TimeSource.Monotonic.measureTimedValue { cam.thumbnail(sample.handle) }
             appendLine("  GetThumb ${sample.filename}: ${thumb?.size ?: 0} B in ${thumbTime.inWholeMilliseconds} ms")
@@ -271,6 +280,56 @@ class CameraRepository @Inject constructor(
             appendLine("  Timing failed: ${e.message}")
         } catch (e: CardException) {
             appendLine("  Timing failed: ${e.message}")
+        }
+    }
+
+    /**
+     * The NEF part of [cameraDetails] (RAW plan R1): the first NEF's layout (thumbnail, embedded
+     * preview, raw strip, MakerNote), read from its head and then only the ranges the parser asks
+     * for, so the probe costs kilobytes, not the whole file.
+     */
+    private suspend fun StringBuilder.appendNefReport(cam: NikonCamera, nef: CardObject?) {
+        appendLine()
+        if (nef == null) {
+            appendLine("NEF: none on the card")
+            return
+        }
+        appendLine("NEF ${nef.filename} (${nef.size} B, format 0x%04X)".format(nef.info.format))
+        if (cam.downloadMethod != DownloadMethod.PARTIAL) {
+            appendLine("  Not probed: needs GetPartialObject (0x101B)")
+            return
+        }
+        val source = SparseBytes(nef.size)
+        var requests = 0
+        suspend fun fetch(offset: Long, length: Long) {
+            val want = minOf(length, nef.size - offset)
+            if (want <= 0) return
+            requests++
+            source.add(offset, cam.session.getPartialObject(nef.handle, offset, want))
+        }
+        try {
+            fetch(0, NEF_HEAD)
+            repeat(NEF_MAX_REQUESTS) {
+                when (val r = NefLayout.parse(source)) {
+                    is NefParse.Parsed -> {
+                        r.layout.describe().lines().forEach { appendLine("  $it") }
+                        appendLine("  Read ${source.loaded} B in $requests requests")
+                        return
+                    }
+                    is NefParse.Invalid -> {
+                        appendLine("  Not a NEF: ${r.reason}")
+                        return
+                    }
+                    is NefParse.NeedMore -> fetch(r.offset, maxOf(r.length.toLong(), NEF_MIN_FETCH))
+                }
+            }
+            appendLine("  Gave up after $requests requests (${source.loaded} B)")
+        } catch (e: PtpResponseException) {
+            appendLine("  Probe failed: ${e.message}")
+        } catch (e: CardException) {
+            appendLine("  Probe failed: ${e.message}")
+        } catch (e: IllegalArgumentException) {
+            appendLine("  Probe failed: the camera sent more than asked (${e.message})")
         }
     }
 
@@ -420,5 +479,8 @@ class CameraRepository @Inject constructor(
         private const val PROP_CHANGE_DEBOUNCE_MS = 300L
         private const val DETAIL_OBJECTS = 5
         private const val PROBE_BYTES = 512L * 1024
+        private const val NEF_HEAD = 64L * 1024
+        private const val NEF_MIN_FETCH = 16L * 1024
+        private const val NEF_MAX_REQUESTS = 16
     }
 }

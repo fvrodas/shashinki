@@ -209,4 +209,30 @@ class CameraRepositoryTest {
         assertTrue("  GetThumb DSC_0001.JPG: 256 B in" in report, report)
         assertTrue("  GetPartialObject 4000 B in" in report, report)
     }
+
+    @Test
+    fun `camera details probe the first NEF without reading it whole`() = runBlocking<Unit> {
+        val fake = link.plug()
+        val nef = dev.shashinki.develop.TestNef.build()
+        fake.card.add(dev.shashinki.ptp.nikon.fake.FakeObject("DSC_0002.NEF", Ptp.OFC_UNDEFINED, nef, captureDate = "20260101T120000"))
+        val repo = repository()
+        repo.awaitExposure()
+        val report = repo.cameraDetails()!!
+        assertTrue("NEF DSC_0002.NEF (${nef.size} B, format 0x3000)" in report, report)
+        assertTrue("  PREVIEW: 3008x2000, 300000 B" in report, report)
+        assertTrue("  RAW: 3008x2000, 2000000 B" in report, report)
+        assertTrue("MakerNote v0210" in report && "NEFCompression 1" in report, report)
+        val read = Regex("""Read (\d+) B in (\d+) requests""").find(report)!!.groupValues[1].toLong()
+        assertTrue(read < 200_000, "read $read of ${nef.size}")
+    }
+
+    @Test
+    fun `camera details say when there is no NEF or it isn't one`() = runBlocking<Unit> {
+        val fake = link.plug()
+        val repo = repository()
+        repo.awaitExposure()
+        assertTrue("NEF: none on the card" in repo.cameraDetails()!!)
+        fake.card.add(dev.shashinki.ptp.nikon.fake.FakeObject.nef("DSC_0009.NEF", "20260101T120000"))
+        assertTrue("  Not a NEF: no TIFF header" in repo.cameraDetails()!!)
+    }
 }

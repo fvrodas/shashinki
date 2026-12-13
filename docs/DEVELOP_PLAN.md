@@ -521,16 +521,16 @@ gate between them. Stage A reuses the whole JPEG pipeline; stage B decodes the s
 
 **Goal:** know what a D70 NEF holds before relying on it. Testable without any UI change.
 
-- [ ] R1.1 `develop-core`: `TiffReader`, a general reader for TIFF IFDs. It follows the IFD chain and SubIFDs, both
+- [x] R1.1 `develop-core`: `Tiff` (reader over `SparseBytes`), a general reader for TIFF IFDs. It follows the IFD chain and SubIFDs, both
       byte orders, and the EXIF and MakerNote pointers (Nikon's MakerNote carries its own TIFF header). It reuses and
       generalizes `JpegMetadata`'s internal reader.
-- [ ] R1.2 `develop-core`: `NefLayout.parse(head: ByteArray, size: Long)`. From the first bytes of a NEF it lists the
+- [x] R1.2 `develop-core`: `NefLayout.parse(head: ByteArray, size: Long)`. From the first bytes of a NEF it lists the
       images (thumbnail, preview, raw) with offset, length, dimensions and compression. When an IFD points past
       `head`, it reports how many more bytes it needs, so the caller can read further (`NeedMore(offset, length)`).
-- [ ] R1.3 Settings → Camera details → Card: for the first NEF on the card, read its head with GetPartialObject and
+- [x] R1.3 Settings → Camera details → Card: for the first NEF on the card, read its head with GetPartialObject and
       print `NefLayout`: preview size and bytes, raw size and compression, and where the MakerNote's
       linearization table and WB levels sit.
-- [ ] Manual (D70): run the probe and record the facts in `docs/PROTOCOL.md` ✅ (new section "NEF on the D70").
+- [ ] Manual (D70, pending: needs the camera): run the probe and record the facts in `docs/PROTOCOL.md` ✅ (new section "NEF on the D70").
 
 Tests (JVM): a hand-built little-endian and big-endian TIFF with SubIFDs; a truncated head returns `NeedMore`; a
 synthetic NEF-shaped file (IFD0 thumbnail, SubIFD preview JPEG, SubIFD raw strip) is parsed exactly.

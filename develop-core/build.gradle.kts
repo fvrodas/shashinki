@@ -1,5 +1,7 @@
 plugins {
     alias(libs.plugins.kotlin.jvm)
+    // Shares the synthetic NEF builder with the app's tests.
+    `java-test-fixtures`
 }
 
 kotlin {

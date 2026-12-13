@@ -120,6 +120,18 @@ times. Record the results here with ✅.
 Object formats: 0x3000 Undefined, 0x3001 Association (folder), 0x3801 EXIF/JPEG, 0x3808 JFIF. The D70 may report NEF
 as 0x3000 or a vendor code: classify by format **and** file extension (`.NEF`, `.NRW`). To be checked on the D70.
 
+### NEF files (RAW plan R1; not yet checked on the D70)
+A NEF is a TIFF. Expected layout, to be confirmed with Settings → Camera details (the NEF probe prints it):
+- IFD0: a small thumbnail (160×120 RGB strips), Make/Model, SubIFDs (0x014A) and the EXIF IFD (0x8769).
+- A SubIFD with the embedded JPEG preview (JPEGInterchangeFormat 0x0201 / Length 0x0202). Its size is the open
+  question for stage A; the probe reads it from the JPEG's frame header.
+- A SubIFD with the raw data: NewSubfileType 0, Compression 34713 (Nikon compressed), 12 bits, CFA tags 0x828D/0x828E.
+- EXIF IFD → MakerNote (0x927C), Nikon type 3: `Nikon\0`, two version bytes (`02 10`), two more bytes, then a TIFF
+  whose offsets count from that header. Tags used later: 0x0093 NEFCompression, 0x000C WB_RBLevels, 0x0096
+  NEFLinearizationTable.
+- All of these are reached by following offsets, so the probe reads a 64 KB head and then only the ranges it needs
+  with GetPartialObject.
+
 Mode values (0x500E): 1 M, 2 P, 3 A, 4 S, then 0x8010 Auto, 0x8011 Portrait, 0x8012 Landscape, 0x8013 Close up, 0x8014 Sports, 0x8015 Night portrait, 0x8016 Auto (flash off), 0x8017 Child, 0x8018 Night landscape.
 
 ## 5. D70 behaviour (verified ✅)

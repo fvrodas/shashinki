@@ -86,24 +86,24 @@ public object JpegMetadata {
 
     /** Reads [ExifData] from an EXIF APP1 segment, or `null` if it is malformed. */
     public fun readExifSegment(segment: ByteArray): ExifData? = try {
-        val t = Tiff.of(segment) ?: return null
-        val ifd0 = t.ifd(t.u32(t.base + 4).toInt()) ?: return null
-        val exif = ifd0.entries[TAG_EXIF_IFD]?.let { t.ifd(t.long(it).toInt()) }
-        val ifd1 = ifd0.next.takeIf { it != 0L }?.let { t.ifd(it.toInt()) }
+        val t = segmentTiff(segment) ?: return null
+        val ifd0 = t.ifd(t.firstIfd)
+        val exif = ifd0[TAG_EXIF_IFD]?.let(t::int)?.let { t.ifd(it) }
+        val ifd1 = ifd0.next.takeIf { it != 0L }?.let { t.ifd(it) }
         ExifData(
-            make = ifd0.entries[TAG_MAKE]?.let(t::ascii),
-            model = ifd0.entries[TAG_MODEL]?.let(t::ascii),
-            orientation = ifd0.entries[TAG_ORIENTATION]?.let { t.short(it) }?.takeIf { it in 1..8 } ?: 1,
-            software = ifd0.entries[TAG_SOFTWARE]?.let(t::ascii),
-            dateTime = ifd0.entries[TAG_DATE_TIME]?.let(t::ascii),
-            dateTimeOriginal = exif?.entries?.get(TAG_DATE_TIME_ORIGINAL)?.let(t::ascii),
-            exposureTime = exif?.entries?.get(TAG_EXPOSURE_TIME)?.let(t::rational),
-            fNumber = exif?.entries?.get(TAG_F_NUMBER)?.let(t::rational),
-            iso = exif?.entries?.get(TAG_ISO)?.let { t.short(it) },
+            make = ifd0[TAG_MAKE]?.let(t::ascii),
+            model = ifd0[TAG_MODEL]?.let(t::ascii),
+            orientation = ifd0[TAG_ORIENTATION]?.let(t::int)?.toInt()?.takeIf { it in 1..8 } ?: 1,
+            software = ifd0[TAG_SOFTWARE]?.let(t::ascii),
+            dateTime = ifd0[TAG_DATE_TIME]?.let(t::ascii),
+            dateTimeOriginal = exif?.get(TAG_DATE_TIME_ORIGINAL)?.let(t::ascii),
+            exposureTime = exif?.get(TAG_EXPOSURE_TIME)?.let(t::rationals)?.firstOrNull(),
+            fNumber = exif?.get(TAG_F_NUMBER)?.let(t::rationals)?.firstOrNull(),
+            iso = exif?.get(TAG_ISO)?.let(t::int)?.toInt(),
             hasMakerNote = exif?.entries?.containsKey(TAG_MAKER_NOTE) == true,
             hasThumbnail = ifd1 != null,
         )
-    } catch (_: IndexOutOfBoundsException) {
+    } catch (_: TiffException) {
         null
     }
 
@@ -113,17 +113,23 @@ public object JpegMetadata {
      * with internal offsets, stays valid. The old thumbnail bytes remain but are unreachable.
      */
     public fun withoutThumbnail(segment: ByteArray): ByteArray {
-        val t = Tiff.of(segment) ?: return segment
         val out = segment.copyOf()
         try {
-            val ifd0 = t.u32(t.base + 4).toInt()
-            val count = t.u16(t.base + ifd0)
-            val next = t.base + ifd0 + 2 + count * 12
+            val t = segmentTiff(segment) ?: return segment
+            val ifd0 = t.ifd(t.firstIfd)
+            // The on-disk count, not the parsed map: broken entries are skipped there but still take space.
+            val next = (ifd0.offset + 2 + t.u16(ifd0.offset) * 12).toInt()
             if (next + 4 <= out.size) for (i in 0 until 4) out[next + i] = 0
-        } catch (_: IndexOutOfBoundsException) {
+        } catch (_: TiffException) {
             return segment
         }
         return out
+    }
+
+    /** The TIFF inside an EXIF APP1 segment (after the marker, length and `Exif\0\0`). */
+    private fun segmentTiff(segment: ByteArray): Tiff? {
+        if (segment.size < 4 + 6 + 8 || !isExif(segment, 4)) return null
+        return Tiff.of(SparseBytes.of(segment), base = 10)
     }
 
     /**
@@ -247,84 +253,11 @@ public object JpegMetadata {
     private const val TAG_DATE_TIME_ORIGINAL = 0x9003
     private const val TAG_MAKER_NOTE = 0x927C
 
-    private const val TYPE_ASCII = 2
-    private const val TYPE_SHORT = 3
-    private const val TYPE_LONG = 4
-    private const val TYPE_RATIONAL = 5
-    private const val TYPE_UNDEFINED = 7
-
-    private fun typeSize(type: Int) = when (type) {
-        1, 2, 6, 7 -> 1
-        3, 8 -> 2
-        4, 9, 11 -> 4
-        5, 10, 12 -> 8
-        else -> 1
-    }
-
-    /** One IFD entry: where its value lives in the segment. */
-    private class Entry(val type: Int, val count: Int, val valuePos: Int)
-
-    private class Ifd(val entries: Map<Int, Entry>, val next: Long)
-
-    /** A reader over the TIFF block inside an EXIF APP1 segment; offsets are relative to [base]. */
-    private class Tiff(val b: ByteArray, val base: Int, val big: Boolean) {
-        fun u16(i: Int): Int = if (big) {
-            ((b[i].toInt() and 0xFF) shl 8) or (b[i + 1].toInt() and 0xFF)
-        } else {
-            (b[i].toInt() and 0xFF) or ((b[i + 1].toInt() and 0xFF) shl 8)
-        }
-
-        fun u32(i: Int): Long = if (big) {
-            ((u16(i).toLong()) shl 16) or u16(i + 2).toLong()
-        } else {
-            u16(i).toLong() or (u16(i + 2).toLong() shl 16)
-        }
-
-        fun ifd(offset: Int): Ifd? {
-            val at = base + offset
-            if (offset <= 0 || at + 2 > b.size) return null
-            val n = u16(at)
-            val map = HashMap<Int, Entry>(n)
-            for (k in 0 until n) {
-                val e = at + 2 + k * 12
-                val type = u16(e + 2)
-                val count = u32(e + 4).toInt()
-                val bytes = typeSize(type).toLong() * count
-                val pos = if (bytes <= 4) e + 8 else base + u32(e + 8).toInt()
-                map[u16(e)] = Entry(type, count, pos)
-            }
-            return Ifd(map, u32(at + 2 + n * 12))
-        }
-
-        fun ascii(e: Entry): String? {
-            if (e.type != TYPE_ASCII || e.valuePos + e.count > b.size) return null
-            return String(b, e.valuePos, e.count, Charsets.ISO_8859_1).trimEnd('\u0000', ' ').ifEmpty { null }
-        }
-
-        fun short(e: Entry): Int? = when (e.type) {
-            TYPE_SHORT -> u16(e.valuePos)
-            TYPE_LONG -> u32(e.valuePos).toInt()
-            else -> null
-        }
-
-        fun long(e: Entry): Long = if (e.type == TYPE_SHORT) u16(e.valuePos).toLong() else u32(e.valuePos)
-
-        fun rational(e: Entry): Rational? =
-            if (e.type == TYPE_RATIONAL) Rational(u32(e.valuePos), u32(e.valuePos + 4)) else null
-
-        companion object {
-            fun of(segment: ByteArray): Tiff? {
-                if (segment.size < 4 + 6 + 8 || !isExif(segment, 4)) return null
-                val base = 10
-                val big = when {
-                    segment[base] == 'M'.code.toByte() && segment[base + 1] == 'M'.code.toByte() -> true
-                    segment[base] == 'I'.code.toByte() && segment[base + 1] == 'I'.code.toByte() -> false
-                    else -> return null
-                }
-                return Tiff(segment, base, big)
-            }
-        }
-    }
+    private const val TYPE_ASCII = Tiff.TYPE_ASCII
+    private const val TYPE_SHORT = Tiff.TYPE_SHORT
+    private const val TYPE_LONG = Tiff.TYPE_LONG
+    private const val TYPE_RATIONAL = Tiff.TYPE_RATIONAL
+    private const val TYPE_UNDEFINED = Tiff.TYPE_UNDEFINED
 
     /** An IFD entry to write (big-endian). [value] is the encoded value. */
     private class Tag(val tag: Int, val type: Int, val count: Int, val value: ByteArray) {

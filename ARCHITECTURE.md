@@ -112,9 +112,13 @@ Tests (JVM) are in `ptp-core/src/test/kotlin/dev/shashinki/ptp/{CodecTest,Sessio
 | `CubeParser.kt` | `.cube` reader (Adobe Cube LUT Specification 1.0), `CubeException.*` |
 | `LutApplier.kt` | Applies a `Lut` to ARGB pixels at a strength: tetrahedral 3D, baked 1D; thread-safe for row bands |
 | `FilmLooks.kt` | `FilmLook`: Portrait 400, Slide 50, Cine 500T, Mono 400, generated as 33³ tables (D46) |
+| `Tiff.kt` | `SparseBytes` (a file's loaded byte ranges), `Tiff` reader (both byte orders, relative base), `Ifd`, `TiffEntry`, `TiffException.Missing` naming the range to fetch |
+| `NefLayout.kt` | `NefLayout.parse`: a NEF's thumbnail, embedded JPEG preview (size from its SOF), raw strip (compression, bits, CFA) and Nikon MakerNote fields; returns `NeedMore(offset, length)` until it has what it needs |
 | `JpegMetadata.kt` | JPEG segments: read `ExifData`, unlink the EXIF thumbnail, build EXIF and XMP APP1 segments, `splice` (D45) |
 
-Tests (JVM): `develop-core/src/test/kotlin/dev/shashinki/develop/{CubeParserTest,LutApplierTest,FilmLooksTest,JpegMetadataTest}.kt`.
+Tests (JVM): `develop-core/src/test/kotlin/dev/shashinki/develop/{CubeParserTest,LutApplierTest,FilmLooksTest,JpegMetadataTest,NefLayoutTest}.kt`.
+Test fixtures (`src/testFixtures`, shared with the app's tests): `TiffWriter` and `TestNef`, a synthetic D70-shaped NEF.
+`JpegMetadata` reads EXIF through the same `Tiff` reader.
 
 ### 2.3 `ptp-android` source files (`dev.shashinki.ptp.android`)
 
