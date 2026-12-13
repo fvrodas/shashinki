@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlin.concurrent.thread
 import kotlin.time.Duration
@@ -310,16 +311,37 @@ public class NikonCamera private constructor(
                     emit(DownloadChunk(0, bytes, bytes.size.toLong()))
                     return@flow
                 }
-                var offset = 0L
-                while (offset < size) {
-                    val want = minOf(config.downloadChunk.toLong(), size - offset)
-                    val bytes = cardCall(handle) { session.getPartialObject(handle, offset, want) }
-                    if (bytes.isEmpty()) throw PtpProtocolException("empty chunk at $offset of $size")
-                    emit(DownloadChunk(offset, bytes, size))
-                    offset += bytes.size
-                }
+                emitAll(downloadRange(handle, 0, size))
             }
         }
+    }
+
+    /**
+     * Downloads `[offset, offset + length)` of an object in chunks (GetPartialObject), as a cold
+     * flow like [download]. Each chunk's [DownloadChunk.offset] counts from [offset], and
+     * [DownloadChunk.total] is [length]. Used to read only part of a file, e.g. a NEF's embedded
+     * preview (RAW plan R2).
+     *
+     * @throws CardException.NotSupported without GetPartialObject, or [CardException.ObjectGone].
+     */
+    public fun downloadRange(handle: Long, offset: Long, length: Long): Flow<DownloadChunk> = flow {
+        if (downloadMethod != DownloadMethod.PARTIAL) throw CardException.NotSupported()
+        var done = 0L
+        while (done < length) {
+            val want = minOf(config.downloadChunk.toLong(), length - done)
+            val bytes = cardCall(handle) { session.getPartialObject(handle, offset + done, want) }
+            if (bytes.isEmpty()) throw PtpProtocolException("empty chunk at ${offset + done}")
+            val take = if (bytes.size > length - done) bytes.copyOf((length - done).toInt()) else bytes
+            emit(DownloadChunk(done, take, length))
+            done += take.size
+        }
+    }
+
+    /** Reads `[offset, offset + length)` of an object into one array (see [downloadRange]). */
+    public suspend fun readRange(handle: Long, offset: Long, length: Long): ByteArray {
+        val out = ByteArray(length.toInt())
+        downloadRange(handle, offset, length).collect { it.bytes.copyInto(out, it.offset.toInt()) }
+        return out
     }
 
     /** Maps card-related response codes to [CardException]s. */

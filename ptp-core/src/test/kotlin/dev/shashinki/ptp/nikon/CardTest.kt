@@ -56,7 +56,7 @@ class CardTest {
             assertTrue(cam.canListObjects)
             assertEquals(DownloadMethod.PARTIAL, cam.downloadMethod)
         }
-        withCard(FakeCamera(card().apply { partialObjects = false })) { cam, _ ->
+        withCard<Unit>(FakeCamera(card().apply { partialObjects = false })) { cam, _ ->
             assertEquals(DownloadMethod.WHOLE, cam.downloadMethod)
         }
         withCard(FakeCamera(card().apply { objectOps = false })) { cam, _ ->
@@ -66,7 +66,7 @@ class CardTest {
     }
 
     @Test
-    fun `listing skips folders and sorts newest first`() = withCard { cam, _ ->
+    fun `listing skips folders and sorts newest first`() = withCard<Unit> { cam, _ ->
         val list = cam.listObjects()
         assertEquals(listOf("DSC_0003.JPG", "DSC_0002.JPG", "DSC_0002.NEF", "DSC_0001.JPG"), list.map { it.filename })
         assertEquals(listOf(ObjectKind.JPEG, ObjectKind.JPEG, ObjectKind.RAW, ObjectKind.JPEG), list.map { it.kind })
@@ -74,14 +74,14 @@ class CardTest {
     }
 
     @Test
-    fun `objects deleted while listing are skipped`() = withCard { cam, f ->
+    fun `objects deleted while listing are skipped`() = withCard<Unit> { cam, f ->
         f.card.remove(FakeCard.PRELOADED_BASE) // DSC_0001
         assertEquals(3, cam.listObjects().size)
         assertFailsWith<CardException.ObjectGone> { cam.objectInfo(FakeCard.PRELOADED_BASE) }
     }
 
     @Test
-    fun `no card`() = withCard(FakeCamera(card()).apply { cardInserted = false }) { cam, _ ->
+    fun `no card`() = withCard<Unit>(FakeCamera(card()).apply { cardInserted = false }) { cam, _ ->
         assertFailsWith<CardException.NoCard> { cam.listObjects() }
     }
 
@@ -107,7 +107,7 @@ class CardTest {
     }
 
     @Test
-    fun `partial download reassembles exactly with monotonic progress`() = withCard { cam, f ->
+    fun `partial download reassembles exactly with monotonic progress`() = withCard<Unit> { cam, f ->
         val obj = cam.listObjects().first() // 4 321 bytes: not a multiple of the 1 000-byte chunk
         val chunks = cam.download(obj.handle, obj.size).toList()
         assertEquals(5, chunks.size)
@@ -130,12 +130,12 @@ class CardTest {
         }
 
     @Test
-    fun `a missing object fails the download`() = withCard { cam, _ ->
+    fun `a missing object fails the download`() = withCard<Unit> { cam, _ ->
         assertFailsWith<CardException.ObjectGone> { cam.download(0xDEAD, 100).toList() }
     }
 
     @Test
-    fun `cancelling a download leaves the session usable`() = withCard { cam, f ->
+    fun `cancelling a download leaves the session usable`() = withCard<Unit> { cam, f ->
         val obj = cam.listObjects().first()
         assertEquals(2, cam.download(obj.handle, obj.size).take(2).toList().size)
         assertEquals(2, f.count(Ptp.OC_GET_PARTIAL_OBJECT))
@@ -144,7 +144,7 @@ class CardTest {
     }
 
     @Test
-    fun `a capture runs between download chunks`() = withCard { cam, f ->
+    fun `a capture runs between download chunks`() = withCard<Unit> { cam, f ->
         val obj = cam.listObjects().first()
         var shot: CaptureResult? = null
         coroutineScope {
@@ -162,7 +162,7 @@ class CardTest {
     }
 
     @Test
-    fun `a capture adds a file whose handle matches the event`() = withCard { cam, _ ->
+    fun `a capture adds a file whose handle matches the event`() = withCard<Unit> { cam, _ ->
         val before = cam.listObjects().size
         val res = cam.capture()
         val list = cam.listObjects()
@@ -182,11 +182,28 @@ class CardTest {
     }
 
     @Test
-    fun `object handles cost one request and include folders`() = withCard { cam, f ->
+    fun `object handles cost one request and include folders`() = withCard<Unit> { cam, f ->
         val handles = cam.objectHandles()
         assertEquals(5, handles.size) // the folder and four files
         assertTrue(FakeCard.FOLDER in handles)
         assertEquals(0, f.count(Ptp.OC_GET_OBJECT_INFO))
         assertEquals(1, f.count(Ptp.OC_GET_OBJECT_HANDLES))
     }
+
+    @Test
+    fun `a byte range is read in chunks without the rest of the file`() = withCard<Unit> { cam, f ->
+        val obj = cam.listObjects().first() // 4 321 bytes
+        val chunks = cam.downloadRange(obj.handle, 1_500, 2_200).toList()
+        assertEquals(listOf(0L, 1_000L, 2_000L), chunks.map { it.offset })
+        assertTrue(chunks.all { it.total == 2_200L })
+        val want = FakeObject.pattern(4_321, obj.filename.hashCode()).copyOfRange(1_500, 3_700)
+        assertContentEquals(want, cam.readRange(obj.handle, 1_500, 2_200))
+        assertEquals(4_400L, f.objectBytesSent)
+    }
+
+    @Test
+    fun `range reads need GetPartialObject`() =
+        withCard<Unit>(FakeCamera(card().apply { partialObjects = false })) { cam, _ ->
+            assertFailsWith<CardException.NotSupported> { cam.readRange(cam.listObjects().first().handle, 0, 10) }
+        }
 }

@@ -78,6 +78,9 @@ public class FakeCamera(
     /** Advertises Nikon Capture (0x90C0) instead of InitiateCapture (0x100E). */
     @Volatile public var nikonCaptureOnly: Boolean = false
 
+    /** Object bytes sent by GetObject and GetPartialObject, so tests can check how much was read. */
+    @Volatile public var objectBytesSent: Long = 0
+
     /** Delay per GetObjectInfo, like a real body's (about 260 ms on the D70 ✅), for tests of progressive listing. */
     @Volatile public var objectInfoDelayMs: Long = 0
 
@@ -198,6 +201,7 @@ public class FakeCamera(
             Ptp.OC_GET_OBJECT -> {
                 if (!card.objectOps) return respond(c, Ptp.RC_OPERATION_NOT_SUPPORTED)
                 val obj = objectFor(c) { card[it] } ?: return
+                objectBytesSent += obj.data.size
                 respond(c, Ptp.RC_OK, obj.data)
             }
             Ptp.OC_GET_PARTIAL_OBJECT -> {
@@ -207,6 +211,7 @@ public class FakeCamera(
                 val max = p.getOrElse(2) { 0L }
                 val end = (offset + max).coerceAtMost(obj.data.size.toLong()).toInt()
                 val slice = obj.data.copyOfRange(offset, end)
+                objectBytesSent += slice.size
                 // The response's first parameter is the number of bytes actually sent.
                 respond(c, Ptp.RC_OK, slice, slice.size.toLong())
             }
