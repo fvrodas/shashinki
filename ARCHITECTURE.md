@@ -180,7 +180,7 @@ capture confirmed through split interrupt packets. `AndroidUsbIo`, permission an
 Tests (81): repository, controller, journal and ViewModel tests on the JVM with `FakeCameraLink` (real `NikonCamera` + `FakeCamera`,
 real time), error-mapping and duration-parsing tests, Robolectric Compose tests of the stateless screens, and a Hilt +
 Robolectric test of `IntervalService` (foreground start, wake lock held then released, Stop action, destroy),
-plus settings persistence, the tab bar / side rail breakpoint and the stop and eject confirmations, and presets
+plus settings persistence, the tab bar / side rail breakpoint and the stop and disconnect confirmations, and presets
 (matching against the demo body's values, codec and store, ViewModel validation, the sheet), and the header LCD
 (readout formatting, backlight toggle) with frames left read on connect and after each shot.
 
@@ -383,15 +383,17 @@ Threading: card reads run on the PTP IO thread like every transaction; decoding 
   14-segment digits (DSEG14 Classic, OFL; `~` draws the unlit segments behind them) (pending ± values, blinking while written or exposing), and a status line with the mode,
   PTP, WR (writing) and `INT 003/010` flags, a four-bar battery (blinking below 20%) and frames left. Tapping it
   toggles an amber backlight (saveable UI state). In landscape it shares the one-line header: the wordmark and model
-  are hidden and Eject is icon-only; the flags give way first if space is still short.
+  are hidden; the flags give way first if space is still short. The header's only action is Settings: Disconnect
+  moved into the Settings sheet (formerly Eject in the header), so a stray tap can't end a session.
 - **Adaptive layout:** below 600 dp, or in portrait, a bottom tab bar; from 600 dp in landscape a side rail, and each tab
   splits into two columns (exposure | shutter, setup | plan, countdown | progress, two-column log). Sheets slide in from
   the bottom in portrait and from the right in landscape.
 - **Sheets** (`Sheet`) run in their own dialog window so any composable can open one; they draw their own scrim and
-  animate out before dismissing. Used for the value picker, stop/eject confirmations and settings.
-- **Confirmations:** stopping a run, or ejecting during one, asks first (the shot in flight still finishes).
+  animate out before dismissing. Used for the value picker, the stop confirmation and settings.
+- **Confirmations:** stopping a run, or disconnecting (Settings → Camera → Disconnect) during one, asks first (the
+  shot in flight still finishes); the disconnect confirmation is in place in the Settings sheet.
 - **Settings** (a sheet from the header, stored with DataStore): how NEFs are developed (camera preview or raw data),
-  keep the screen on while shooting (default on),
+  keep the screen on while shooting (default on), Disconnect (in a Camera section, with the camera details),
   vibrate on each shot (`ShotFeedback`, used by single shots and interval runs), and the last started plan, which
   pre-fills the intervalometer fields.
 - **Presets** (a sheet from the Exposure and Intervalometer section heads): save the current exposure and/or interval

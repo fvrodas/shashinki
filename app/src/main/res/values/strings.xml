@@ -36,9 +36,7 @@
     <string name="tab_running">Interval running</string>
     <string name="refresh">Re-read</string>
     <string name="refresh_description">Re-read the camera settings</string>
-    <string name="disconnect">Eject</string>
-    <string name="disconnect_description">Disconnect the camera</string>
-    <string name="disconnect_confirm_title">Disconnect camera?</string>
+    <string name="disconnect">Disconnect</string>
     <string name="disconnect_confirm_body">This stops the interval run (shots taken: %1$d of %2$d). Photos already on the card are kept.</string>
     <string name="cancel">Cancel</string>
     <string name="close">Close</string>
@@ -309,4 +307,5 @@
     <string name="develop_highlights">Highlights</string>
     <string name="develop_reset">Reset</string>
     <string name="develop_ev">%1$s EV</string>
+    <string name="settings_camera">Camera</string>
 </resources>

@@ -76,7 +76,6 @@ fun ShootScreen(
     onSelect: (Kind, Long) -> Unit,
     onCapture: () -> Unit,
     onRefresh: () -> Unit,
-    onDisconnect: () -> Unit,
     modifier: Modifier = Modifier,
     onSettings: () -> Unit = {},
     onPresets: () -> Unit = {},
@@ -84,9 +83,7 @@ fun ShootScreen(
     develop: @Composable (wide: Boolean, contentPadding: PaddingValues, modifier: Modifier) -> Unit = { _, _, _ -> },
 ) {
     var tab by rememberSaveable { mutableStateOf(ShootTab.CONTROL) }
-    var confirmEject by rememberSaveable { mutableStateOf(false) }
     var backlight by rememberSaveable { mutableStateOf(false) }
-    val eject = { if (state.intervalRunning) confirmEject = true else onDisconnect() }
     BoxWithConstraints(modifier.fillMaxSize().background(Shashinki.colors.bg)) {
         val wide = maxWidth >= WIDE && maxWidth > maxHeight
         val body: @Composable (Modifier) -> Unit = { m ->
@@ -99,34 +96,15 @@ fun ShootScreen(
             Row(Modifier.fillMaxSize()) {
                 Rail(tab, state.intervalRunning, onSelect = { tab = it })
                 Column(Modifier.weight(1f).fillMaxHeight()) {
-                    Header(state, compact = true, backlight, { backlight = it }, onSettings, eject)
+                    Header(state, compact = true, backlight, { backlight = it }, onSettings)
                     body(Modifier.weight(1f).fillMaxWidth())
                 }
             }
         } else {
             Column(Modifier.fillMaxSize().imePadding()) {
-                Header(state, compact = false, backlight, { backlight = it }, onSettings, eject)
+                Header(state, compact = false, backlight, { backlight = it }, onSettings)
                 body(Modifier.weight(1f).fillMaxWidth())
                 TabBar(tab, state.intervalRunning, onSelect = { tab = it })
-            }
-        }
-    }
-    if (confirmEject) {
-        Sheet(onDismiss = { confirmEject = false }, title = stringResource(R.string.disconnect_confirm_title)) { close ->
-            Text(
-                stringResource(R.string.disconnect_confirm_body, state.intervalDone, state.intervalCount),
-                style = Shashinki.type.md,
-                color = Shashinki.colors.muted,
-                modifier = Modifier.padding(bottom = 24.dp),
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                InstrumentButton(stringResource(R.string.cancel), close, Modifier.weight(1f))
-                InstrumentButton(
-                    stringResource(R.string.disconnect),
-                    { onDisconnect(); close() },
-                    Modifier.weight(1f).testTag("confirm-eject"),
-                    style = ButtonStyle.Danger,
-                )
             }
         }
     }
@@ -181,29 +159,16 @@ private fun Header(
     backlight: Boolean,
     onBacklight: (Boolean) -> Unit,
     onSettings: () -> Unit,
-    onEject: () -> Unit,
 ) {
     val c = Shashinki.colors
     val info = state.info
-    val ejectDescription = stringResource(R.string.disconnect_description)
     AppBar(
         compact = compact,
         insetSides = if (compact) WindowInsetsSides.Top + WindowInsetsSides.End else WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
         showWordmarkCompact = false,
         actions = {
-            IconKey(R.drawable.px_sliders, stringResource(R.string.settings), onSettings)
-            if (compact) {
-                // Icon only in the one-line landscape header, as in the design, so the LCD keeps its room.
-                IconKey(R.drawable.px_logout, ejectDescription, onEject, Modifier.testTag("eject"))
-            } else {
-                InstrumentButton(
-                    stringResource(R.string.disconnect),
-                    onEject,
-                    Modifier.semantics { contentDescription = ejectDescription }.testTag("eject"),
-                    style = ButtonStyle.Ghost,
-                    icon = R.drawable.px_logout,
-                )
-            }
+            // Disconnect lives in Settings, so a stray tap here can't end a session.
+            IconKey(R.drawable.px_sliders, stringResource(R.string.settings), onSettings, Modifier.testTag("settings"))
         },
         subtitle = {
             // The model and the untested warning; the LCD below carries the live status.

@@ -9,6 +9,8 @@ import dev.shashinki.app.data.DevelopMethod
 import dev.shashinki.app.data.Settings
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.performScrollTo
 import dev.shashinki.app.ui.theme.ShashinkiTheme
 import org.junit.Rule
 import org.junit.Test
@@ -37,6 +39,34 @@ class SettingsDialogTest {
         rule.onNodeWithTag("setting-screen").assertIsOn().performClick()
         rule.onNodeWithTag("setting-vibrate").assertIsOff().performClick()
         assertEquals(listOf("screen false", "vibrate true"), calls)
+    }
+
+    private fun showWith(running: Boolean, calls: MutableList<String>) = rule.setContent {
+        ShashinkiTheme {
+            SettingsDialog(
+                Settings(), onKeepScreenOn = {}, onVibrate = {}, onDismiss = { calls += "dismiss" },
+                onDisconnect = { calls += "disconnect" }, intervalRunning = running, intervalDone = 3, intervalCount = 10,
+            )
+        }
+    }
+
+    @Test
+    fun disconnectAsksFirstWhileAnIntervalRuns() {
+        val calls = mutableListOf<String>()
+        showWith(running = true, calls)
+        rule.onNodeWithTag("disconnect").performScrollTo().performClick()
+        assertEquals(emptyList<String>(), calls)
+        rule.onNodeWithTag("disconnect-confirm-body", useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("confirm-disconnect").performClick()
+        assertEquals(listOf("disconnect", "dismiss"), calls)
+    }
+
+    @Test
+    fun disconnectIsImmediateWhenIdle() {
+        val calls = mutableListOf<String>()
+        showWith(running = false, calls)
+        rule.onNodeWithTag("disconnect").performScrollTo().performClick()
+        assertEquals(listOf("disconnect", "dismiss"), calls)
     }
 
     @Test

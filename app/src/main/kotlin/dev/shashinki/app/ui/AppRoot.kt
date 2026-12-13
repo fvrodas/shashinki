@@ -82,6 +82,7 @@ private fun ShootRoute(
     val settings by settingsVm.settings.collectAsStateWithLifecycle()
     val details by settingsVm.details.collectAsStateWithLifecycle()
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    val state by viewModel.state.collectAsStateWithLifecycle()
     val view = LocalView.current
     DisposableEffect(settings.keepScreenOn) {
         view.keepScreenOn = settings.keepScreenOn
@@ -96,6 +97,10 @@ private fun ShootRoute(
             details = details,
             onLoadDetails = settingsVm::loadDetails,
             onDevelopMethod = settingsVm::setDevelopMethod,
+            onDisconnect = viewModel::disconnect,
+            intervalRunning = state.intervalRunning,
+            intervalDone = state.intervalDone,
+            intervalCount = state.intervalCount,
         )
     }
     // Ask once for notifications (API 33+) when a run starts; the run works either way.
@@ -110,7 +115,6 @@ private fun ShootRoute(
             intervalVm.start()
         }
     }
-    val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val messageText = shootMessageText()
     LaunchedEffect(viewModel) {
@@ -190,7 +194,6 @@ private fun ShootRoute(
         onSelect = viewModel::select,
         onCapture = viewModel::capture,
         onRefresh = viewModel::refresh,
-        onDisconnect = viewModel::disconnect,
         onSettings = { showSettings = true },
         onPresets = { showPresets = true },
         interval = { wide, goTo ->

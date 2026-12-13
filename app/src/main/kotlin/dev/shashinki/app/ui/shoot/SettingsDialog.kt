@@ -25,6 +25,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import dev.shashinki.app.R
+import dev.shashinki.app.ui.components.ButtonStyle
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import dev.shashinki.app.data.DevelopMethod
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.selectable
@@ -46,6 +51,10 @@ fun SettingsDialog(
     details: String? = null,
     onLoadDetails: () -> Unit = {},
     onDevelopMethod: (DevelopMethod) -> Unit = {},
+    onDisconnect: () -> Unit = {},
+    intervalRunning: Boolean = false,
+    intervalDone: Int = 0,
+    intervalCount: Int = 0,
 ) {
     Sheet(onDismiss = onDismiss, title = stringResource(R.string.settings), closeLabel = stringResource(R.string.done)) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(0.dp)) {
@@ -62,7 +71,48 @@ fun SettingsDialog(
                 color = Shashinki.colors.muted,
                 modifier = Modifier.padding(top = 16.dp),
             )
+            DisconnectRow(intervalRunning, intervalDone, intervalCount) {
+                onDisconnect()
+                onDismiss()
+            }
             CameraDetails(details, onLoadDetails)
+        }
+    }
+}
+
+/**
+ * Disconnect (formerly Eject in the header). While an interval runs it asks first, in place:
+ * the shot in flight still finishes.
+ */
+@Composable
+private fun DisconnectRow(running: Boolean, done: Int, count: Int, onDisconnect: () -> Unit) {
+    var confirming by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Meta(stringResource(R.string.settings_camera))
+        if (confirming && running) {
+            Text(
+                stringResource(R.string.disconnect_confirm_body, done, count),
+                style = Shashinki.type.sm,
+                color = Shashinki.colors.muted,
+                modifier = Modifier.testTag("disconnect-confirm-body"),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                InstrumentButton(stringResource(R.string.cancel), { confirming = false }, Modifier.weight(1f))
+                InstrumentButton(
+                    stringResource(R.string.disconnect),
+                    onDisconnect,
+                    Modifier.weight(1f).testTag("confirm-disconnect"),
+                    style = ButtonStyle.Danger,
+                )
+            }
+        } else {
+            InstrumentButton(
+                stringResource(R.string.disconnect),
+                { if (running) confirming = true else onDisconnect() },
+                Modifier.fillMaxWidth().testTag("disconnect"),
+                style = ButtonStyle.Danger,
+                icon = R.drawable.px_logout,
+            )
         }
     }
 }

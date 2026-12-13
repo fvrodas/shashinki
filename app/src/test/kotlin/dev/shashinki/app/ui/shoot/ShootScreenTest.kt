@@ -65,7 +65,6 @@ class ShootScreenTest {
                 onSelect = { k, v -> calls += "select $k $v" },
                 onCapture = { calls += "capture" },
                 onRefresh = { calls += "refresh" },
-                onDisconnect = { calls += "disconnect" },
             )
         }
     }
@@ -168,21 +167,13 @@ class ShootScreenTest {
         rule.onNodeWithText(context.getString(R.string.shot_ok)).assertIsDisplayed()
     }
 
-    @Test
-    fun ejectAsksFirstWhileAnIntervalRuns() {
-        show(ShootUiState(info, exposure(), intervalRunning = true, intervalDone = 3, intervalCount = 10))
-        rule.onNodeWithTag("eject").performClick()
-        assertEquals(emptyList<String>(), calls)
-        rule.onNodeWithText(context.getString(R.string.disconnect_confirm_body, 3, 10)).assertIsDisplayed()
-        rule.onNodeWithTag("confirm-eject").performClick()
-        assertEquals(listOf("disconnect"), calls)
-    }
 
     @Test
-    fun ejectDisconnectsRightAwayWhenIdle() {
+    fun theHeaderHasSettingsButNoDisconnect() {
         show(ShootUiState(info, exposure()))
-        rule.onNodeWithTag("eject").performClick()
-        assertEquals(listOf("disconnect"), calls)
+        rule.onNodeWithTag("settings").assertIsDisplayed()
+        rule.onNodeWithTag("eject").assertDoesNotExist()
+        rule.onNodeWithText(context.getString(R.string.tab_develop).uppercase()).assertIsDisplayed()
     }
 
     @Test
