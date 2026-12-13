@@ -5,7 +5,10 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import dev.shashinki.app.data.CameraRepository
 import dev.shashinki.app.data.FakeCameraLink
+import dev.shashinki.app.data.develop.ExportException
+import dev.shashinki.app.data.develop.Exported
 import dev.shashinki.app.data.develop.ImageDecoder
+import dev.shashinki.app.data.develop.PhotoExporter
 import dev.shashinki.app.data.develop.ImportProblem
 import dev.shashinki.app.data.develop.ImportSkip
 import dev.shashinki.app.data.develop.ImportSource
@@ -57,6 +60,18 @@ private class FakeDecoder : ImageDecoder {
     }
 }
 
+/** Records exports instead of writing to the gallery. */
+internal class FakeExporter : PhotoExporter {
+    val calls = java.util.Collections.synchronizedList(mutableListOf<Triple<String, String, Float>>())
+    var fail: Exception? = null
+    override suspend fun export(original: ByteArray, filename: String, lut: Lut, lutName: String, strength: Float, onProgress: (Float) -> Unit): Exported {
+        onProgress(0.5f)
+        fail?.let { throw it }
+        calls += Triple(filename, lutName, strength)
+        return Exported("content://media/1", "x.jpg")
+    }
+}
+
 /** An in-memory LUT library with the film looks and one import. */
 internal class FakeLutStore : LutStore {
     private val imported = LutEntry("mine", "Mine", builtIn = false, size = 2)
@@ -86,6 +101,7 @@ class DevelopViewModelTest {
     private lateinit var vm: DevelopViewModel
     private val decoder = FakeDecoder()
     private val luts = FakeLutStore()
+    private val exporter = FakeExporter()
 
     @Before
     fun setUp() {
@@ -96,7 +112,7 @@ class DevelopViewModelTest {
         }
         repo = CameraRepository(link, testCameraConfig, scope)
         library = PhotoLibrary(repo, running, scope)
-        vm = DevelopViewModel(library, decoder, luts, SavedStateHandle())
+        vm = DevelopViewModel(library, decoder, luts, exporter, scope, SavedStateHandle())
     }
 
     @After
@@ -196,7 +212,7 @@ class DevelopViewModelTest {
         vm.select(jpeg)
         await { it.step == DevelopStep.PICKER }
         val saved = SavedStateHandle(mapOf("develop.photo" to jpeg.key))
-        val restored = DevelopViewModel(library, decoder, luts, saved)
+        val restored = DevelopViewModel(library, decoder, luts, exporter, scope, saved)
         try {
             val s = withTimeout(5_000) { restored.state.first { it.step == DevelopStep.PICKER } }
             assertEquals(jpeg, s.photo)
@@ -279,7 +295,7 @@ class DevelopViewModelTest {
     fun `the look and strength come back after process death`() = runBlocking<Unit> {
         val jpeg = photos().first { it.developable }
         val saved = SavedStateHandle(mapOf("develop.photo" to jpeg.key, "develop.lut" to FilmLook.MONO_400.id, "develop.strength" to 0.4f))
-        val restored = DevelopViewModel(library, decoder, luts, saved)
+        val restored = DevelopViewModel(library, decoder, luts, exporter, scope, saved)
         try {
             val s = withTimeout(5_000) { restored.state.first { it.step == DevelopStep.EDITOR } }
             assertEquals("Mono 400", s.lut?.name)
@@ -287,5 +303,29 @@ class DevelopViewModelTest {
         } finally {
             restored.viewModelScope.cancel()
         }
+    }
+
+    @Test
+    fun `export sends the original with the look and strength, and reports the result`() = runBlocking<Unit> {
+        openPhoto()
+        vm.chooseLut(vm.state.value.luts.first { it.name == "Cine 500T" })
+        await { it.step == DevelopStep.EDITOR }
+        vm.setStrength(0.6f)
+        val message = async(start = CoroutineStart.UNDISPATCHED) { withTimeout(5_000) { vm.messages.first() } }
+        vm.export()
+        assertIs<DevelopMessage.Exported>(message.await())
+        assertEquals(listOf(Triple("DSC_0001.JPG", "Cine 500T", 0.6f)), exporter.calls)
+        assertNull(await { it.exporting == null }.exporting)
+    }
+
+    @Test
+    fun `a failed export is reported`() = runBlocking<Unit> {
+        openPhoto()
+        vm.chooseLut(vm.state.value.luts.first())
+        await { it.step == DevelopStep.EDITOR }
+        exporter.fail = ExportException.NoSpace()
+        val message = async(start = CoroutineStart.UNDISPATCHED) { withTimeout(5_000) { vm.messages.first() } }
+        vm.export()
+        assertIs<ExportException.NoSpace>(assertIs<DevelopMessage.Failed>(message.await()).error)
     }
 }

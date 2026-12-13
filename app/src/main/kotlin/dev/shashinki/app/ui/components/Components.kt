@@ -64,6 +64,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -441,16 +442,34 @@ fun CheckRow(
 @Composable
 fun Toast(state: SnackbarHostState, modifier: Modifier = Modifier) {
     SnackbarHost(state, modifier) { data ->
-        Text(
-            data.visuals.message,
-            style = Shashinki.type.sm,
-            color = Shashinki.colors.bg,
-            modifier = Modifier
+        Row(
+            Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp)
                 .background(Shashinki.colors.fg)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-        )
+                .padding(start = 16.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                data.visuals.message,
+                style = Shashinki.type.sm,
+                color = Shashinki.colors.bg,
+                modifier = Modifier.weight(1f).padding(vertical = 8.dp),
+            )
+            data.visuals.actionLabel?.let { label ->
+                Text(
+                    label.uppercase(),
+                    style = Shashinki.type.sm.copy(textDecoration = TextDecoration.Underline),
+                    color = Shashinki.colors.bg,
+                    modifier = Modifier
+                        .heightIn(min = 44.dp)
+                        .clickable(role = Role.Button) { data.performAction() }
+                        .wrapContentHeight(Alignment.CenterVertically)
+                        .padding(horizontal = 8.dp)
+                        .testTag("toast-action"),
+                )
+            }
+        }
     }
 }
 

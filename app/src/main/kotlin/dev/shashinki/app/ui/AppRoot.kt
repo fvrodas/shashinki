@@ -31,7 +31,15 @@ import dev.shashinki.app.R
 import dev.shashinki.app.data.CameraState
 import dev.shashinki.app.ui.connect.ConnectScreen
 import dev.shashinki.app.ui.connect.ConnectViewModel
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
 import android.content.res.Resources
+import android.net.Uri
+import androidx.core.net.toUri
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.ui.res.stringResource
 import dev.shashinki.app.data.develop.ImportProblem
 import dev.shashinki.app.data.develop.ImportSummary
 import dev.shashinki.app.data.develop.importSources
@@ -108,13 +116,34 @@ private fun ShootRoute(
         viewModel.messages.collect { snackbar.showSnackbar(messageText(it)) }
     }
     val developText = developMessageText()
+    val openLabel = stringResource(R.string.develop_open)
     LaunchedEffect(developVm) {
-        developVm.messages.collect { snackbar.showSnackbar(developText(it)) }
+        developVm.messages.collect { m ->
+            if (m is DevelopMessage.Exported) {
+                val result = snackbar.showSnackbar(developText(m), actionLabel = openLabel, duration = SnackbarDuration.Long)
+                if (result == SnackbarResult.ActionPerformed) openImage(context, m.result.uri.toUri())
+            } else {
+                snackbar.showSnackbar(developText(m))
+            }
+        }
     }
     val develop by developVm.state.collectAsStateWithLifecycle()
     // .cube has no registered MIME type, so the picker shows everything; the store checks the files.
     val importLuts = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         developVm.import(context.importSources(uris))
+    }
+    // Android 8–9 need the storage permission to write to Pictures; from 10, MediaStore needs none.
+    val storagePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) developVm.export() else developVm.exportDenied()
+    }
+    val export = {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+        ) {
+            storagePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        } else {
+            developVm.export()
+        }
     }
     val developActions = remember(developVm) {
         DevelopActions(
@@ -130,6 +159,7 @@ private fun ShootRoute(
             onDeleteLut = developVm::deleteLut,
             onStrength = developVm::setStrength,
             onChangeLut = { developVm.back() },
+            onExport = export,
         )
     }
     val presetText = presetMessageText()
@@ -197,7 +227,18 @@ private fun developMessageText(): (DevelopMessage) -> String {
             DevelopMessage.Paused -> resources.getString(R.string.develop_paused_message)
             is DevelopMessage.Deleted -> resources.getString(R.string.develop_lut_deleted, m.name)
             is DevelopMessage.Imported -> importSummaryText(m.summary, resources)
+            is DevelopMessage.Exported -> resources.getString(R.string.develop_exported, m.result.displayName)
         }
+    }
+}
+
+/** Shows an exported photo in the gallery app. */
+private fun openImage(context: Context, uri: Uri) {
+    val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "image/jpeg").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    try {
+        context.startActivity(intent)
+    } catch (_: ActivityNotFoundException) {
+        // No gallery app: the photo is saved all the same.
     }
 }
 

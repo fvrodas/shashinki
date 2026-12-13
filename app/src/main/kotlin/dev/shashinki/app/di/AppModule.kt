@@ -14,6 +14,8 @@ import dev.shashinki.app.data.DataStoreSettings
 import dev.shashinki.app.data.DemoCamera
 import dev.shashinki.app.data.develop.AndroidImageDecoder
 import dev.shashinki.app.data.develop.DataStoreLuts
+import dev.shashinki.app.data.develop.GalleryExporter
+import dev.shashinki.app.data.develop.PhotoExporter
 import dev.shashinki.app.data.develop.LutStore
 import dev.shashinki.app.data.develop.ImageDecoder
 import dev.shashinki.app.data.develop.RenderedDemoCamera
@@ -74,6 +76,9 @@ abstract class DevelopModule {
 
     @Binds
     abstract fun lutStore(impl: DataStoreLuts): LutStore
+
+    @Binds
+    abstract fun exporter(impl: GalleryExporter): PhotoExporter
 }
 
 @Module

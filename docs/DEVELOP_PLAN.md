@@ -384,11 +384,12 @@ a unit test that compares, pixel by pixel within ±1, the alpha-composited previ
 **Goal:** save the developed photo at full resolution as a JPEG in the gallery, with the camera's EXIF.
 
 Tasks:
-- [ ] M8.1 `GalleryExporter.export(original: ByteArray, lut, strength)`. JPEG quality is **fixed at 95** and the size
+- [x] M8.1 `GalleryExporter.export(original: ByteArray, lut, strength)`. JPEG quality is **fixed at 95** and the size
       is the **original's full resolution** (Q2; there are no settings for these yet). Every step stays in memory
       (D44):
-  1. decode the original bytes at full resolution (`ARGB_8888`; 6 MP is 24 MB, mutable). If `maxMemory` is too low,
-     decode in horizontal bands with `BitmapRegionDecoder.newInstance(bytes, …)` and apply per band;
+  1. decode the original bytes at full resolution (`ARGB_8888`; 6 MP is 24 MB, mutable). An `OutOfMemoryError`
+     becomes `ExportException.OutOfMemory` (band decoding with `BitmapRegionDecoder` was dropped: `compress` needs the
+     whole bitmap anyway);
   2. apply the LUT in place on `Dispatchers.Default`, one band of rows at a time through a reused `IntArray`,
      reporting progress per band;
   3. `compress(JPEG, 95)` into a `ByteArrayOutputStream` presized to about 1.5× the original. Recycle the bitmap
@@ -403,11 +404,11 @@ Tasks:
      write to `Pictures/Shashinki` with the legacy permission;
   6. return the content `Uri`, or a typed `ExportException` (`OutOfMemory`, `NoSpace`, `PermissionDenied`,
      `WriteFailed`).
-- [ ] M8.2 The export runs in an application-scoped job, so a rotation or a tab switch doesn't kill it. The UI shows
+- [x] M8.2 The export runs in an application-scoped job, so a rotation or a tab switch doesn't kill it. The UI shows
       progress, then a toast: "Saved to Pictures/Shashinki" with **Open**, which sends `ACTION_VIEW` on the Uri.
-- [ ] M8.3 Manifest: `WRITE_EXTERNAL_STORAGE` with `android:maxSdkVersion="28"`. The runtime request happens only on
+- [x] M8.3 Manifest: `WRITE_EXTERNAL_STORAGE` with `android:maxSdkVersion="28"`. The runtime request happens only on
       API ≤ 28, when Export is tapped.
-- [ ] M8.4 `strings.xml` error copy, in the plan §9.3 tone.
+- [x] M8.4 `strings.xml` error copy, in the plan §9.3 tone.
 
 Tests (Robolectric): the exported bytes carry the original's EXIF segment unchanged apart from the IFD1 link (using a
 fixture JPEG generated in the test with a MakerNote-like blob), plus the XMP description; the inserted MediaStore row

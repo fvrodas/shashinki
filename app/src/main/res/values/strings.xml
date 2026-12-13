@@ -283,4 +283,13 @@
     <string name="develop_strength">Strength</string>
     <string name="develop_compare_hint">Hold the photo to compare with the original. Pinch to zoom.</string>
     <string name="develop_comparing">Showing the original</string>
+    <string name="develop_export">Export to gallery</string>
+    <string name="develop_export_hint">Saves a full-size JPEG to Pictures/Shashinki with the camera\'s details. The original stays on the card.</string>
+    <string name="develop_exporting">Developing</string>
+    <string name="develop_exported">Saved %1$s to Pictures/Shashinki</string>
+    <string name="develop_open">Open</string>
+    <string name="error_export_memory">Not enough memory to develop the full-size photo</string>
+    <string name="error_export_space">The phone\'s storage is full</string>
+    <string name="error_export_permission">Storage permission is needed to save to the gallery</string>
+    <string name="error_export_failed">Couldn\'t save the photo</string>
 </resources>

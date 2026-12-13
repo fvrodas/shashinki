@@ -6,7 +6,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.shashinki.app.data.develop.CardPhoto
+import dev.shashinki.app.data.ApplicationScope
 import dev.shashinki.app.data.develop.DownloadState
+import dev.shashinki.app.data.develop.ExportException
+import dev.shashinki.app.data.develop.PhotoExporter
 import dev.shashinki.app.data.develop.ImageDecoder
 import dev.shashinki.app.data.develop.ImportSource
 import dev.shashinki.app.data.develop.ImportSummary
@@ -20,6 +23,7 @@ import dev.shashinki.app.data.develop.PixelImage
 import dev.shashinki.develop.ExifData
 import dev.shashinki.develop.JpegMetadata
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -67,6 +71,8 @@ data class DevelopUiState(
     val strength: Float = 1f,
     /** [preview] through [lut] at full strength; the editor draws it over [preview] at [strength] (D42). */
     val graded: ImageBitmap? = null,
+    /** Export progress 0..1 while an export runs. */
+    val exporting: Float? = null,
 )
 
 /** One-off messages for the snackbar. */
@@ -84,6 +90,9 @@ sealed interface DevelopMessage {
 
     /** An imported LUT was deleted. */
     data class Deleted(val name: String) : DevelopMessage
+
+    /** The developed photo is in the gallery. */
+    data class Exported(val result: dev.shashinki.app.data.develop.Exported) : DevelopMessage
 }
 
 /**
@@ -97,6 +106,8 @@ class DevelopViewModel @Inject constructor(
     private val library: PhotoLibrary,
     private val decoder: ImageDecoder,
     private val lutStore: LutStore,
+    private val exporter: PhotoExporter,
+    @ApplicationScope private val appScope: CoroutineScope,
     private val saved: SavedStateHandle,
 ) : ViewModel() {
     private data class Local(
@@ -108,6 +119,7 @@ class DevelopViewModel @Inject constructor(
         val lutId: String? = null,
         val strength: Float = 1f,
         val graded: ImageBitmap? = null,
+        val exporting: Float? = null,
     )
 
     private val local = MutableStateFlow(Local())
@@ -117,7 +129,7 @@ class DevelopViewModel @Inject constructor(
     val state: StateFlow<DevelopUiState> = combine(library.state, library.paused, local, lutStore.luts) { lib, paused, l, luts ->
         DevelopUiState(
             lib, paused, l.step, l.photo, l.downloading, l.preview, l.exif, luts,
-            luts.firstOrNull { it.id == l.lutId }, l.strength, l.graded,
+            luts.firstOrNull { it.id == l.lutId }, l.strength, l.graded, l.exporting,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, DevelopUiState())
 
@@ -245,6 +257,41 @@ class DevelopViewModel @Inject constructor(
         val v = value.coerceIn(0f, 1f)
         saved[KEY_STRENGTH] = v
         local.update { it.copy(strength = v) }
+    }
+
+    /**
+     * Saves the open photo with its look and strength to the gallery at full size. Runs in the
+     * application scope with its own copy of the original, so leaving the screen or a disconnect
+     * doesn't stop it.
+     */
+    fun export() {
+        val l = local.value
+        val photo = l.photo ?: return
+        val lutId = l.lutId ?: return
+        val bytes = original ?: return
+        if (l.exporting != null) return
+        val name = state.value.lut?.name ?: return
+        local.update { it.copy(exporting = 0f) }
+        appScope.launch {
+            try {
+                val lut = lutStore.load(lutId) ?: throw ExportException.WriteFailed()
+                val result = exporter.export(bytes, photo.filename, lut, name, l.strength) { p ->
+                    local.update { if (it.exporting != null) it.copy(exporting = p) else it }
+                }
+                _messages.tryEmit(DevelopMessage.Exported(result))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _messages.tryEmit(DevelopMessage.Failed(e))
+            } finally {
+                local.update { it.copy(exporting = null) }
+            }
+        }
+    }
+
+    /** The storage permission was refused (Android 9 and older). */
+    fun exportDenied() {
+        _messages.tryEmit(DevelopMessage.Failed(ExportException.PermissionDenied()))
     }
 
     /** Renders [base] through the LUT at full strength, once per LUT. */

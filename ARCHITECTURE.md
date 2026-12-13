@@ -161,6 +161,7 @@ capture confirmed through split interrupt packets. `AndroidUsbIo`, permission an
 | `data/develop/LutStore.kt` | `LutStore` / `DataStoreLuts`: film looks first, then imported `.cube` files (validated, de-duplicated by SHA-256) in `filesDir/luts` with a JSON index in DataStore; parsed tables cached (~32 MB); `importSources(uris)` |
 | `data/develop/PixelImage.kt` | `PixelImage` (ARGB pixels + size, box downscale) and `LutRendering` (LUT in parallel row bands on `Dispatchers.Default`) |
 | `ui/develop/DevelopTab.kt`, `ui/develop/DevelopViewModel.kt` | Develop tab (`DevelopActions` callbacks): card grid (badges, states, paused note, pull to refresh), download overlay, photo pane; steps Library → Picker → Editor with Back |
+| `data/develop/GalleryExporter.kt` | `PhotoExporter` / `GalleryExporter`: full-size decode, LUT in 256-row bands, JPEG 95, EXIF spliced (thumbnail unlinked) + XMP look note, streamed into MediaStore `Pictures/Shashinki` (`IS_PENDING`, `DATE_TAKEN` from EXIF); legacy file + insert on Android 8–9; `ExportException.*` |
 | `ui/develop/Editor.kt` | Editor: graded preview over the original at `alpha = strength` (D42), hold to compare, pinch zoom, strength slider; full width on wide windows (photo \| controls) |
 | `ui/develop/LutPicker.kt` | LUT picker: Original, film looks and imports rendered on the open photo (256 px, at most 2 renders at once), Import tile (system file picker), long-press delete with a confirm sheet |
 | `res/mipmap-anydpi/ic_launcher*.xml`, `res/drawable/ic_launcher_*.xml` | Adaptive icon (lens aperture on amber) with a themed monochrome layer |
@@ -337,6 +338,9 @@ ConnectViewModel / ShootViewModel / IntervalViewModel ◄── collect ── r
   Choosing a LUT renders the photo (≈1280 px) through it once at full strength; the editor draws that over the
   original with the slider as alpha (D42), so dragging is a redraw. The photo, LUT and strength survive process
   death through `SavedStateHandle` (the photo is downloaded again).
+  **Export** runs in the application scope with its own copy of the original, shows progress in place of the button,
+  and ends with a toast whose **Open** shows the photo in the gallery app. Android 8–9 ask for
+  `WRITE_EXTERNAL_STORAGE` (manifest `maxSdkVersion="28"`) on the first export; from 10, MediaStore needs no permission.
 - **Header LCD** (D37): a camera-style top display under the wordmark and model. It shows shutter, aperture and ISO in
   14-segment digits (DSEG14 Classic, OFL; `~` draws the unlit segments behind them) (pending ± values, blinking while written or exposing), and a status line with the mode,
   PTP, WR (writing) and `INT 003/010` flags, a four-bar battery (blinking below 20%) and frames left. Tapping it
@@ -385,6 +389,9 @@ abstract class PtpException : Exception
        ├─ NoCapture              // no capture op on this body; fatal
        └─ OutOfFocus             // 0xA002; non-fatal
 TooManyFailuresException(failures)  // ends an interval run after 3 non-fatal failures in a row
+
+// app (Develop): ExportException.{OutOfMemory, NoSpace, PermissionDenied, WriteFailed};
+// develop-core: CubeException.{MissingSize, SizeOutOfRange, Both1DAnd3D, WrongEntryCount, BadNumber, BadDomain, TooLarge}
 ```
 
 Non-error states are typed too: `Lock` (`ReadOnly`, `Unreadable`, `ModeDial(kind, mode)`), `PlanProblem`

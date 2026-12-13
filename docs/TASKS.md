@@ -136,7 +136,9 @@ Implements `docs/DEVELOP_PLAN.md`; one commit per milestone. The task lists live
   - Verified on the Pixel 6a emulator: looks rendered on the colour chart, import of `Teal Orange.cube` + `broken.cube` through the file picker (1 imported, 1 skipped), persisted across restart; only `files/luts` and DataStore on disk
 - [x] M7 Editor with the strength slider
   - Verified on the Pixel 6a emulator: Slide 50 on the colour chart at 100% and 52%, hold to compare
-- [ ] M8 Export to the gallery
+- [x] M8 Export to the gallery
+  - Verified on the Pixel 6a emulator (API 36): export at 74%, file in Pictures/Shashinki with the camera's EXIF first, XMP note, capture date in Photos; Open shows it in Google Photos
+  - [ ] Manual: an export on an Android 8–9 device or emulator (legacy path and permission)
 - [ ] M9 Polish, docs, hardware run
 
 ## Outstanding

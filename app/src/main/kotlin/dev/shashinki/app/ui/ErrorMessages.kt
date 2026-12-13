@@ -7,6 +7,7 @@ import dev.shashinki.ptp.PtpResponseException
 import dev.shashinki.ptp.PtpTransportException
 import dev.shashinki.ptp.android.ConnectException
 import dev.shashinki.ptp.nikon.CaptureException
+import dev.shashinki.app.data.develop.ExportException
 import dev.shashinki.ptp.nikon.CardException
 import dev.shashinki.ptp.nikon.ExposureException
 import dev.shashinki.ptp.nikon.ExposureMode
@@ -23,6 +24,10 @@ fun describeError(error: Throwable): UiText = when (error) {
     is CardException.NoCard -> UiText(R.string.error_no_card)
     is CardException.NotSupported -> UiText(R.string.error_card_not_supported)
     is CardException.ObjectGone -> UiText(R.string.error_object_gone)
+    is ExportException.OutOfMemory -> UiText(R.string.error_export_memory)
+    is ExportException.NoSpace -> UiText(R.string.error_export_space)
+    is ExportException.PermissionDenied -> UiText(R.string.error_export_permission)
+    is ExportException.WriteFailed -> UiText(R.string.error_export_failed)
     is ExposureException.Locked -> describeLock(error.lock)
     is ExposureException.Refused -> UiText(R.string.error_refused)
     is ExposureException.NotOffered -> UiText(R.string.error_not_offered, kindName(error.kind))

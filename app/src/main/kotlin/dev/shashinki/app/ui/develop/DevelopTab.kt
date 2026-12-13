@@ -83,6 +83,8 @@ class DevelopActions(
     val onStrength: (Float) -> Unit = {},
     /** Editor: back to the picker to choose another look. */
     val onChangeLut: () -> Unit = {},
+    /** Editor: save the developed photo to the gallery. */
+    val onExport: () -> Unit = {},
 )
 
 /**
