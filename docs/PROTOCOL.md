@@ -83,10 +83,10 @@ offset 12 …    payload: up to 5 × u32 params (command/response/event) or the 
 | Op | 0x1001 | GetDeviceInfo | Supported ops and props |
 | Op | 0x1002 / 0x1003 | Open/CloseSession | |
 | Op | 0x1004 / 0x1005 | GetStorageIDs / GetStorageInfo | Frames left on the card (FreeSpaceInImages) for the LCD. Standard PTP; not yet checked on the D70 |
-| Op | 0x1007 / 0x1008 | GetObjectHandles / GetObjectInfo | Card listing for the Develop tab. Read-only. Not yet checked on the D70 |
-| Op | 0x1009 | GetObject (param handle) | Whole-object download (fallback). Not yet checked on the D70 |
-| Op | 0x100A | GetThumb (param handle) | Grid thumbnails (expected 160×120 JPEG). Not yet checked on the D70 |
-| Op | 0x101B | GetPartialObject (handle, offset, max) | Chunked download; response param 1 = bytes sent. Preferred when offered. Not yet checked on the D70 |
+| Op | 0x1007 / 0x1008 | GetObjectHandles / GetObjectInfo | Card listing for the Develop tab. Read-only. ✅ D70 fw V2.00 (133 files listed) |
+| Op | 0x1009 | GetObject (param handle) | Whole-object download (fallback). ✅ advertised by the D70 fw V2.00 |
+| Op | 0x100A | GetThumb (param handle) | Grid thumbnails. ✅ D70 fw V2.00: JFIF (0x3808) 160×120, about 7.7 KB, about 135 ms each |
+| Op | 0x101B | GetPartialObject (handle, offset, max) | Chunked download; response param 1 = bytes sent. Preferred when offered. ✅ D70 fw V2.00: 512 KB in 612 ms (836 KB/s) |
 | Op | 0x1014 / 0x1015 / 0x1016 | Get PropDesc / Get Value / Set Value | |
 | Op | **0x100E** | InitiateCapture (params 0, 0) | ✅ D70 capture |
 | Op | 0x90C0 | Nikon Capture (param 0xFFFFFFFF) | Fallback if 0x100E is not supported |
@@ -117,11 +117,24 @@ To check the object operations on a body, open Settings → Camera details: the 
 operations, the download method, the first files' ObjectInfo, and the measured GetThumb and 512 KB GetPartialObject
 times. Record the results here with ✅.
 
-Object formats: 0x3000 Undefined, 0x3001 Association (folder), 0x3801 EXIF/JPEG, 0x3808 JFIF. The D70 may report NEF
-as 0x3000 or a vendor code: classify by format **and** file extension (`.NEF`, `.NRW`). To be checked on the D70.
+Object formats: 0x3000 Undefined, 0x3001 Association (folder), 0x3801 EXIF/JPEG, 0x3808 JFIF. Classify by format
+**and** file extension (`.NEF`, `.NRW`): ✅ the D70 (fw V2.00) reports NEF as **0x3000**, about 5.28 MB each, with
+ObjectInfo image size **3040×2014** (the full sensor; the D70's JPEGs are 3008×2000, so a raw decode must crop).
+At 836 KB/s a whole NEF takes about 6.3 s; one 512 KB chunk about 0.6 s, which bounds how long a capture waits
+behind a download (D39).
 
-### NEF files (RAW plan R1; not yet checked on the D70)
-A NEF is a TIFF. Expected layout, to be confirmed with Settings → Camera details (the NEF probe prints it):
+### NEF files (RAW plan R1)
+✅ D70 fw V2.00, from the Camera details probe (DSC_5055.NEF, 5 287 479 B; read 114 688 B in 4 requests):
+- Big-endian ("MM") TIFF; Make `NIKON CORPORATION`, Model `NIKON D70`.
+- Thumbnail: 160×120 RGB, uncompressed, 57 600 B at offset 34 820.
+- **Embedded preview: a full-size 3008×2000 JPEG** (compression 6), 769 848 B at offset 131 072. At 836 KB/s it
+  downloads in about 0.9 s, against about 6.3 s for the whole NEF.
+- Raw: 3040×2014, 12-bit, compression 34713, 4 386 319 B at offset 901 160, CFA 2×2 **BGGR**.
+- MakerNote v0210 at offset 988: NEFCompression **1** (lossy type 1); NEFLinearizationTable present (1 412 B at
+  offset 6 312). **WB_RBLevels (0x000C) is absent**: white balance must come from another tag (probably
+  ColorBalance 0x0097; to check before RAW R5).
+
+Expected layout in general (other bodies may differ):
 - IFD0: a small thumbnail (160×120 RGB strips), Make/Model, SubIFDs (0x014A) and the EXIF IFD (0x8769).
 - A SubIFD with the embedded JPEG preview (JPEGInterchangeFormat 0x0201 / Length 0x0202). Its size is the open
   question for stage A; the probe reads it from the JPEG's frame header.

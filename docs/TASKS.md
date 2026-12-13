@@ -126,7 +126,9 @@ Implements `docs/DEVELOP_PLAN.md`; one commit per milestone. The task lists live
 
 - [x] M1 `ptp-core` card objects: ObjectInfo, object operations, `listObjects` / `thumbnail` / `download`, `FakeCard`
 - [x] M2 Transport check and Camera details card probe
-  - [ ] Manual: read Camera details → Card on a D70 (JPEG, NEF and NEF+JPEG shots), record the facts in `docs/PROTOCOL.md`
+  - [x] Manual: Camera details → Card on a D70 fw V2.00 (a NEF-only card, 133 files): object ops, PARTIAL, NEF = 0x3000, thumbs, 836 KB/s recorded in `docs/PROTOCOL.md`
+  - [x] Manual: listing time on the D70: 34 434 ms for 133 files (about 260 ms per GetObjectInfo), which led to L1
+  - [ ] Manual: the same with JPEG and NEF+JPEG shots
 - [x] M3 `PhotoLibrary` (in-memory), rendered demo card
 - [x] M4 Develop tab and photo grid
   - Verified on the Pixel 6a emulator with the demo camera: grid with badges, open a photo, Back, a shot adds a tile, landscape grid | photo
@@ -149,7 +151,8 @@ Implements `docs/DEVELOP_PLAN.md`; one commit per milestone. The task lists live
 Plan: `docs/DEVELOP_PLAN.md` §7. Stage A first; stage B only after the decision gate.
 
 - [x] R1 NEF probe: `Tiff` reader, `NefLayout`, NEF section in Camera details → Card
-  - [ ] Manual: probe a D70 NEF, record its layout in `docs/PROTOCOL.md`
+  - [x] Manual: probed a D70 NEF (fw V2.00): full-size 3008×2000 preview, BGGR 12-bit raw, no WB_RBLevels; recorded in `docs/PROTOCOL.md`
+- [ ] L1 Progressive card listing: 133 files took 34 s on the D70 (handles first, ObjectInfo in pages, visible first)
 - [ ] R2 Develop lone NEFs from the embedded preview (byte-range reads, rebuilt EXIF)
 - [ ] Decision gate: stop after stage A, or decode raw
 - [ ] R3 Download the raw strip

@@ -238,6 +238,7 @@ class CameraRepository @Inject constructor(
             appendLine("  0x%04X %s: %s".format(op, name, if (cam.info.supportsOp(op)) "yes" else "no"))
         }
         appendLine("  Download method: ${cam.downloadMethod}")
+        val listStart = TimeSource.Monotonic.markNow()
         val objects = try {
             cam.listObjects()
         } catch (e: CardException) {
@@ -249,6 +250,7 @@ class CameraRepository @Inject constructor(
         }
         val kinds = objects.groupingBy { it.kind }.eachCount()
         appendLine("  Files: ${objects.size} (" + ObjectKind.entries.joinToString { "${kinds[it] ?: 0} ${it.name}" } + ")")
+        appendLine("  Listing took ${listStart.elapsedNow().inWholeMilliseconds} ms")
         objects.take(DETAIL_OBJECTS).forEach { o ->
             val i = o.info
             appendLine(

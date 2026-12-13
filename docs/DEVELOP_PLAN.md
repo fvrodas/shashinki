@@ -6,7 +6,8 @@ the user sets the LUT's strength with a slider and exports the result as a JPEG 
 camera's metadata.
 
 > **Status:** M1–M9 implemented on branch `ft/develop`, one commit per milestone. Pending: the D70 hardware checks
-> (M2, M9) and an export on an Android 8–9 device (M8). See `docs/TASKS.md`.
+> (M2, M9) and an export on an Android 8–9 device (M8). See `docs/TASKS.md`. Part 2 (RAW, §7): R1 done and run on
+> the D70 (full-size preview, §7.1); next L1 (listing speed), then R2.
 
 This plan follows the repo's conventions: `AGENTS.md` hard rules, the `ARCHITECTURE.md` decisions and the task style of
 `docs/TASKS.md`. Each milestone below is one branch (or one group of commits), can be tested on its own, and ends in a
@@ -510,10 +511,25 @@ gate between them. Stage A reuses the whole JPEG pipeline; stage B decodes the s
 | Topic | What is expected (public documentation) | Settled by |
 |---|---|---|
 | NEF layout | A TIFF file. IFD0 holds a small thumbnail. SubIFDs (tag 0x014A) hold the embedded JPEG preview (`JPEGInterchangeFormat` 0x0201 / `…Length` 0x0202) and the raw image (`NewSubfileType` 0, Nikon compression 34713). | R1 probe |
-| Preview size | Nikon bodies of the D70's era usually embed a full-size but heavily compressed JPEG. Not yet confirmed on the D70. | R1 probe |
+| Preview size | ✅ D70: a full-size 3008×2000 JPEG of about 770 KB at offset 131 072, so stage A exports at full resolution. | R1 probe |
 | Where things sit | The preview and the raw strip are at offsets the IFDs give, so they can be read with GetPartialObject without downloading the whole ~5 MB file. | R1 probe |
-| Raw encoding | The D70 is believed to write only compressed NEFs: 12-bit data, Huffman-coded differences, and a linearization curve in the MakerNote (`NEFLinearizationTable`, 0x0096). The CFA pattern, white balance (MakerNote `WB_RBLevels`, 0x000C) and black level come from the file's tags. | R1 probe, then R4 |
+| Raw encoding | ✅ D70: 3040×2014, 12-bit, compression 34713, NEFCompression 1 (lossy type 1), linearization table present (1 412 B), CFA BGGR. ⚠ `WB_RBLevels` (0x000C) is absent: white balance must come from another MakerNote tag (probably ColorBalance 0x0097). The black level is still to be found. | R1 probe, then R4/R5 |
 | Colour | The D70's camera-to-XYZ matrix is a published constant (it ships in open-source raw converters and Adobe's DNG profiles). It is copied as a number table, not as code. | R5 |
+
+### 7.1a Card listing speed (L1, before R2)
+
+✅ D70: listing a 133-file card took **34.4 s** (about 260 ms per GetObjectInfo), and the grid shows nothing until
+it's done.
+
+- [ ] L1.1 `PhotoLibrary` lists in two steps. First GetObjectHandles (one request), which shows placeholder tiles at
+      once, newest first by handle. Then ObjectInfo for each handle, in pages, visible tiles first, filling in names,
+      dates, kinds and thumbnails as they arrive.
+- [ ] L1.2 ObjectInfo already read is kept in memory for the session (D44), so reopening the tab or refreshing only
+      reads new handles. A refresh diffs the handle list.
+- [ ] L1.3 Interval gating (D41) pauses the page reads too.
+- [ ] L1.4 Tests: tiles appear before any ObjectInfo is read; the visible range is read first; a refresh reads only
+      new handles (count operations in `FakeCamera`).
+- [ ] Manual (D70): time to first tiles and to a complete listing on the 133-file card.
 
 ### 7.2 Stage A: the embedded preview
 
@@ -550,8 +566,8 @@ synthetic NEF-shaped file (IFD0 thumbnail, SubIFD preview JPEG, SubIFD raw strip
       is rebuilt as an APP1 segment from the TIFF. Tags whose offsets point into the TIFF must be relocated, so
       `JpegMetadata` gains a writer that copies IFD entries with their values. If the MakerNote can't be relocated
       safely, it is left out, and that is documented.
-- [ ] R2.4 If the D70's preview turns out small (well under full size), the export is capped at the preview's size,
-      and the editor says so ("Developed from the camera preview, 1504×1000").
+- [x] R2.4 Not needed: the D70's preview is full size (3008×2000). Other bodies with a smaller preview would cap the
+      export at its size, and the editor would say so.
 - [ ] R2.5 Docs: D40 superseded by D47 (below); `PROTOCOL.md`; `ARCHITECTURE.md`; the AGENTS scope line.
 
 Tests: preview extraction from a synthetic NEF via a `FakeCard` object, with partial reads only (count the bytes
