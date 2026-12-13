@@ -488,3 +488,141 @@ Tasks:
 - **Q2: Export options.** Fixed for now: JPEG quality 95, full resolution. A later change can make them settings.
 - **Q3: Built-in looks.** Yes: 3–4 film-era looks (M5a.5, D46).
 - **Q4: Cache.** Everything stays in memory (D44, D45). There is no disk cache and no "clear" setting.
+- **Q5: RAW (NEF) development?** Yes, in stages (§7): first the JPEG preview embedded in the NEF, then, after a
+  decision gate, a pure-Kotlin raw decoder for the D70.
+
+---
+
+## 7. Part 2: RAW (NEF) development
+
+Today a NEF on its own is listed but can't be developed (D40). Part 2 makes NEFs developable in two stages, with a
+gate between them. Stage A reuses the whole JPEG pipeline; stage B decodes the sensor data itself.
+
+**Ground rules, as in §0:**
+- Read-only on the camera.
+- Photo data in memory only (D44).
+- No GPL or LGPL code and no native code (stage B is pure Kotlin in `develop-core`). Format facts and colour matrices
+  are facts and may be used (rule 8).
+- The D70 is the reference body: other bodies' NEFs get stage A only, unless stage B is extended to them.
+
+### 7.1 Facts to settle first
+
+| Topic | What is expected (public documentation) | Settled by |
+|---|---|---|
+| NEF layout | A TIFF file. IFD0 holds a small thumbnail. SubIFDs (tag 0x014A) hold the embedded JPEG preview (`JPEGInterchangeFormat` 0x0201 / `…Length` 0x0202) and the raw image (`NewSubfileType` 0, Nikon compression 34713). | R1 probe |
+| Preview size | Nikon bodies of the D70's era usually embed a full-size but heavily compressed JPEG. Not yet confirmed on the D70. | R1 probe |
+| Where things sit | The preview and the raw strip are at offsets the IFDs give, so they can be read with GetPartialObject without downloading the whole ~5 MB file. | R1 probe |
+| Raw encoding | The D70 is believed to write only compressed NEFs: 12-bit data, Huffman-coded differences, and a linearization curve in the MakerNote (`NEFLinearizationTable`, 0x0096). The CFA pattern, white balance (MakerNote `WB_RBLevels`, 0x000C) and black level come from the file's tags. | R1 probe, then R4 |
+| Colour | The D70's camera-to-XYZ matrix is a published constant (it ships in open-source raw converters and Adobe's DNG profiles). It is copied as a number table, not as code. | R5 |
+
+### 7.2 Stage A: the embedded preview
+
+#### R1: NEF probe (branch `raw1-probe`)
+
+**Goal:** know what a D70 NEF holds before relying on it. Testable without any UI change.
+
+- [ ] R1.1 `develop-core`: `TiffReader`, a general reader for TIFF IFDs. It follows the IFD chain and SubIFDs, both
+      byte orders, and the EXIF and MakerNote pointers (Nikon's MakerNote carries its own TIFF header). It reuses and
+      generalizes `JpegMetadata`'s internal reader.
+- [ ] R1.2 `develop-core`: `NefLayout.parse(head: ByteArray, size: Long)`. From the first bytes of a NEF it lists the
+      images (thumbnail, preview, raw) with offset, length, dimensions and compression. When an IFD points past
+      `head`, it reports how many more bytes it needs, so the caller can read further (`NeedMore(offset, length)`).
+- [ ] R1.3 Settings → Camera details → Card: for the first NEF on the card, read its head with GetPartialObject and
+      print `NefLayout`: preview size and bytes, raw size and compression, and where the MakerNote's
+      linearization table and WB levels sit.
+- [ ] Manual (D70): run the probe and record the facts in `docs/PROTOCOL.md` ✅ (new section "NEF on the D70").
+
+Tests (JVM): a hand-built little-endian and big-endian TIFF with SubIFDs; a truncated head returns `NeedMore`; a
+synthetic NEF-shaped file (IFD0 thumbnail, SubIFD preview JPEG, SubIFD raw strip) is parsed exactly.
+
+**Done when:** `./gradlew :develop-core:test` is green and the D70's NEF layout is recorded.
+
+#### R2: develop NEFs from their preview (branch `raw2-preview`)
+
+**Goal:** a NEF on its own opens in the picker and exports like a JPEG.
+
+- [ ] R2.1 `NikonCamera` / `PhotoLibrary`: `downloadRange(handle, offset, length)` (GetPartialObject), and
+      `previewOf(photo)`. It reads the head (64 KB, then more if `NeedMore`), then only the preview's byte range.
+      With the WHOLE download method it falls back to the whole file and slices it in memory.
+- [ ] R2.2 `CardPhoto`: a lone NEF becomes developable from its preview (`source = PREVIEW`). The badge stays `RAW`,
+      and the photo header says "camera preview".
+- [ ] R2.3 EXIF for the export: the preview has no EXIF of its own, so the NEF's EXIF (IFD0 + EXIF IFD + MakerNote)
+      is rebuilt as an APP1 segment from the TIFF. Tags whose offsets point into the TIFF must be relocated, so
+      `JpegMetadata` gains a writer that copies IFD entries with their values. If the MakerNote can't be relocated
+      safely, it is left out, and that is documented.
+- [ ] R2.4 If the D70's preview turns out small (well under full size), the export is capped at the preview's size,
+      and the editor says so ("Developed from the camera preview, 1504×1000").
+- [ ] R2.5 Docs: D40 superseded by D47 (below); `PROTOCOL.md`; `ARCHITECTURE.md`; the AGENTS scope line.
+
+Tests: preview extraction from a synthetic NEF via a `FakeCard` object, with partial reads only (count the bytes
+read in `FakeCamera`); the WHOLE fallback; the rebuilt EXIF round-trips Make, Model, exposure, date and Orientation.
+
+Manual (emulator): the demo card's lone NEF gets a real embedded preview (`RenderedDemoCamera` builds a NEF-shaped
+TIFF) and exports.
+Manual (D70): a NEF opens in a fraction of the full-file download time.
+
+**Done when:** the tests are green, and a lone NEF develops end to end on the emulator and on the D70.
+
+### 7.3 Decision gate (after R2)
+
+Look at stage A's results on real D70 files, then decide whether stage B is worth its cost:
+
+- **Stop after stage A** if the preview is full size and good enough, and the extra latitude of raw data isn't needed.
+- **Go on to stage B** for highlight and shadow recovery, white-balance changes and full quality. It is about four
+  more milestones, a decode of an estimated 1–3 s per photo, and D70-specific code.
+
+### 7.4 Stage B: a pure-Kotlin raw decoder (D70)
+
+All decoding lives in `develop-core` (pure Kotlin, JVM tests). Memory, at full size:
+- 3008 × 2000 × 16-bit raw ≈ 12 MB;
+- an RGB working buffer as packed `IntArray` ≈ 24 MB;
+- the transient total stays under about 60 MB, inside D44's budget.
+
+#### R3: download the raw data (branch `raw3-fetch`)
+
+- [ ] R3.1 `previewOf` grows `rawOf(photo)`: the raw strip plus the MakerNote tags it needs, read with
+      GetPartialObject. The D70 should take about 5–10 s, with progress shown.
+- [ ] R3.2 Interval gating (D41) applies as for JPEG downloads.
+
+#### R4: decompress (branch `raw4-decode`)
+
+- [ ] R4.1 `NikonDecoder`: the Huffman tables and difference decoding for Nikon's compressed NEF, then the
+      linearization curve, giving a `RawImage` (12-bit values, CFA pattern, black and white levels). It is written
+      from the public format description. No converter's code is copied.
+- [ ] R4.2 Tests: a synthetic encoder in the test sources writes a known pattern, and the decoder returns it exactly;
+      a real D70 NEF fixture is **not** committed (rule 8: no camera binaries). A local-only test reads one from a
+      path in `local.properties` if present.
+
+#### R5: colour (branch `raw5-colour`)
+
+- [ ] R5.1 Demosaic: bilinear first (fast, for the picker's 256 px previews and the editor's 1280 px preview, done
+      on a 2×-binned image), then a better algorithm for export (AHD or similar), chosen by measured quality and time.
+- [ ] R5.2 White balance from the MakerNote levels, the camera matrix → linear sRGB, highlight clipping or
+      reconstruction, and the sRGB tone curve. The output is a `PixelImage`, so the LUT pipeline runs unchanged.
+- [ ] R5.3 Tests: colour-matrix and white-balance maths on known vectors; a grey patch stays neutral; bilinear and
+      the export algorithm agree on flat areas.
+
+#### R6: raw controls in the editor (branch `raw6-controls`)
+
+- [ ] R6.1 For raw sources only: exposure (±2 EV), white balance (as shot / temperature + tint), and highlight
+      recovery. They are applied before the LUT.
+- [ ] R6.2 Preview cost: each change re-renders the 1280 px preview from a cached half-size linear image. D42 still
+      covers the LUT strength, which stays a redraw.
+- [ ] R6.3 Export applies the same settings at full size. The XMP note records them next to the look.
+
+#### R7: polish and hardware (branch `raw7-polish`)
+
+- [ ] R7.1 Performance on a mid-range phone: decode, demosaic and export times. Bands in parallel, as `LutRendering`
+      does.
+- [ ] R7.2 Docs: D48 (below), `PROTOCOL.md` NEF section, `ARCHITECTURE.md` (`develop-core` files, data flow).
+- [ ] Manual (D70): NEF + JPEG of the same scene, developed both ways; compare highlight recovery and colour; record
+      the timings.
+
+**Done when:** all tests and lint pass, and a D70 NEF develops from raw on a real phone in acceptable time.
+
+### 7.5 Proposed decisions
+
+| # | Decision | Reason | Alternatives rejected |
+|---|---|---|---|
+| D47 (supersedes D40) | A lone NEF is developed from its embedded JPEG preview, read by byte range with GetPartialObject; the NEF's EXIF is rebuilt for the export | Reuses the JPEG pipeline; reads only the preview over the slow USB link | Downloading the whole NEF to get the preview |
+| D48 (stage B only) | Raw decoding in pure Kotlin in `develop-core`, D70 first | JVM-testable, no NDK, no LGPL obligations, fits rules 1 and 8 | LibRaw through the NDK (native code, about 1–2 MB per ABI, LGPL-2.1/CDDL); converting NEF to DNG for Android's decoder (as much work, with less control) |

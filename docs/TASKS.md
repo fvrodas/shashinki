@@ -144,6 +144,20 @@ Implements `docs/DEVELOP_PLAN.md`; one commit per milestone. The task lists live
 - [ ] Manual (D70): the full Develop flow on a card with 50+ shots (grid, thumbnails, JPEG Fine download progress, export with D70 EXIF), an interval run with Develop open (no late shots), and Camera details → Card; record results in `docs/PROTOCOL.md`
 - [ ] Manual: export time of a 6 MP D70 JPEG on a mid-range phone (JVM: ~120 ms single-threaded for the LUT pass; a GPU path only if the whole export exceeds ~2 s)
 
+## Develop part 2: RAW (NEF)
+
+Plan: `docs/DEVELOP_PLAN.md` §7. Stage A first; stage B only after the decision gate.
+
+- [ ] R1 NEF probe: `TiffReader`, `NefLayout`, NEF section in Camera details → Card
+  - [ ] Manual: probe a D70 NEF, record its layout in `docs/PROTOCOL.md`
+- [ ] R2 Develop lone NEFs from the embedded preview (byte-range reads, rebuilt EXIF)
+- [ ] Decision gate: stop after stage A, or decode raw
+- [ ] R3 Download the raw strip
+- [ ] R4 Nikon compressed NEF decompression
+- [ ] R5 Demosaic and colour
+- [ ] R6 Raw controls in the editor (exposure, white balance, highlights)
+- [ ] R7 Polish and hardware run
+
 ## Outstanding
 
 - Run the full hardware checklist (plan §10.3) on a D70, then mark the verified facts in `docs/PROTOCOL.md`.
