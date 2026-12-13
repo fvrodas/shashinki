@@ -63,20 +63,26 @@ internal fun EditorPane(state: DevelopUiState, wide: Boolean, actions: DevelopAc
         strength = v
         actions.onStrength(v)
     }
+    val ready = state.graded != null && state.exporting == null
+    // Export stays pinned under the scrolling content, so it is always in reach.
     if (wide) {
         Row(modifier.padding(contentPadding).testTag("develop-editor"), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             Box(Modifier.weight(1.6f).fillMaxHeight(), contentAlignment = Alignment.Center) { Preview(state, strength) }
-            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
-                PhotoHeader(state, actions.onBack)
-                Controls(lut.name, strength, onStrength, actions.onChangeLut, state.graded != null && state.exporting == null)
+            Column(Modifier.weight(1f).fillMaxHeight()) {
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                    PhotoHeader(state, actions.onBack)
+                    Controls(lut.name, strength, onStrength, actions.onChangeLut, ready)
+                }
                 ExportRow(state.exporting, actions.onExport)
             }
         }
     } else {
-        Column(modifier.verticalScroll(rememberScrollState()).padding(contentPadding).testTag("develop-editor")) {
-            PhotoHeader(state, actions.onBack)
-            Preview(state, strength)
-            Controls(lut.name, strength, onStrength, actions.onChangeLut, state.graded != null && state.exporting == null)
+        Column(modifier.padding(contentPadding).testTag("develop-editor")) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                PhotoHeader(state, actions.onBack)
+                Preview(state, strength)
+                Controls(lut.name, strength, onStrength, actions.onChangeLut, ready)
+            }
             ExportRow(state.exporting, actions.onExport)
         }
     }
@@ -85,7 +91,7 @@ internal fun EditorPane(state: DevelopUiState, wide: Boolean, actions: DevelopAc
 /** The Export button, or the export's progress while it runs. */
 @Composable
 private fun ExportRow(exporting: Float?, onExport: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (exporting != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Meta(stringResource(R.string.develop_exporting), Modifier.weight(1f))
@@ -99,7 +105,6 @@ private fun ExportRow(exporting: Float?, onExport: () -> Unit) {
                 Modifier.fillMaxWidth().testTag("editor-export"),
                 style = ButtonStyle.Primary,
             )
-            Text(stringResource(R.string.develop_export_hint), style = Shashinki.type.sm, color = Shashinki.colors.muted)
         }
     }
 }
@@ -176,12 +181,6 @@ private fun Controls(lutName: String, strength: Float, onStrength: (Float) -> Un
     val percent = (strength * 100).roundToInt()
     Column(Modifier.fillMaxWidth().padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Meta(stringResource(R.string.develop_look), Modifier.padding(end = 12.dp))
-            Text(lutName, style = Shashinki.type.md, modifier = Modifier.weight(1f).testTag("editor-lut"), maxLines = 1)
-            LinkButton(stringResource(R.string.develop_change_look), onChangeLut, Modifier.testTag("editor-change"))
-        }
-        Rule()
-        Row(verticalAlignment = Alignment.CenterVertically) {
             Meta(stringResource(R.string.develop_strength), Modifier.weight(1f))
             Text(stringResource(R.string.develop_percent, percent), style = Shashinki.type.lg, modifier = Modifier.testTag("editor-percent"))
         }
@@ -201,7 +200,15 @@ private fun Controls(lutName: String, strength: Float, onStrength: (Float) -> Un
             ),
             modifier = Modifier.fillMaxWidth().widthIn(max = 640.dp).semantics { contentDescription = strengthText }.testTag("editor-slider"),
         )
+        // The slider comes first: on a landscape phone it must stay in view.
+        Rule()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Meta(stringResource(R.string.develop_look), Modifier.padding(end = 12.dp))
+            Text(lutName, style = Shashinki.type.md, modifier = Modifier.weight(1f).testTag("editor-lut"), maxLines = 1)
+            LinkButton(stringResource(R.string.develop_change_look), onChangeLut, Modifier.testTag("editor-change"))
+        }
         Text(stringResource(R.string.develop_compare_hint), style = Shashinki.type.sm, color = c.muted)
+        Text(stringResource(R.string.develop_export_hint), style = Shashinki.type.sm, color = c.muted)
     }
 }
 

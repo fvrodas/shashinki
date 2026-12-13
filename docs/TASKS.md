@@ -139,7 +139,10 @@ Implements `docs/DEVELOP_PLAN.md`; one commit per milestone. The task lists live
 - [x] M8 Export to the gallery
   - Verified on the Pixel 6a emulator (API 36): export at 74%, file in Pictures/Shashinki with the camera's EXIF first, XMP note, capture date in Photos; Open shows it in Google Photos
   - [ ] Manual: an export on an Android 8–9 device or emulator (legacy path and permission)
-- [ ] M9 Polish, docs, hardware run
+- [x] M9 Polish and docs: Export pinned under the editor's scrolling content, strength slider first (stays in view in landscape), README and screenshots
+  - Not adopted: Log entries for exports. The Log counts frames and Control's LAST line shows the newest entry; an export there would read as a shot
+- [ ] Manual (D70): the full Develop flow on a card with 50+ shots (grid, thumbnails, JPEG Fine download progress, export with D70 EXIF), an interval run with Develop open (no late shots), and Camera details → Card; record results in `docs/PROTOCOL.md`
+- [ ] Manual: export time of a 6 MP D70 JPEG on a mid-range phone (JVM: ~120 ms single-threaded for the LUT pass; a GPU path only if the whole export exceeds ~2 s)
 
 ## Outstanding
 

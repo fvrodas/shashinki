@@ -5,6 +5,9 @@ picks a photo, then picks a `.cube` LUT (or imports new ones) from a grid of LUT
 the user sets the LUT's strength with a slider and exports the result as a JPEG to the Android gallery, with the
 camera's metadata.
 
+> **Status:** M1–M9 implemented on branch `ft/develop`, one commit per milestone. Pending: the D70 hardware checks
+> (M2, M9) and an export on an Android 8–9 device (M8). See `docs/TASKS.md`.
+
 This plan follows the repo's conventions: `AGENTS.md` hard rules, the `ARCHITECTURE.md` decisions and the task style of
 `docs/TASKS.md`. Each milestone below is one branch (or one group of commits), can be tested on its own, and ends in a
 state that can be merged.
@@ -427,17 +430,17 @@ or emulator.
 ### M9: Polish, docs and hardware run (branch `dv9-polish`)
 
 Tasks:
-- [ ] M9.1 Performance pass with the `android-profiler` skill: grid scroll with 300+ objects, picker rendering, export
+- [ ] M9.1 (pending a real phone) Performance pass with the `android-profiler` skill: grid scroll with 300+ objects, picker rendering, export
       time on a 6 MP image. Use a GPU path (AGSL `RuntimeShader` on API 33+) only if CPU export takes more than ~2 s
       on a mid-range phone. The CPU path stays the reference and the fallback.
-- [ ] M9.2 Accessibility: content descriptions on tiles (filename, date, RAW state), slider state description, 48 dp
+- [x] M9.2 Accessibility: content descriptions on tiles (filename, date, RAW state), slider state description, 48 dp
       targets.
-- [ ] M9.3 Session log: an export adds a Log tab entry ("Developed DSC_0042 · Warm 70%") through `ShotJournal` (D32
-      extension).
-- [ ] M9.4 Docs: the `ARCHITECTURE.md` module table, data flow (§5.7 Develop), threading (who runs LUT work), error
+- [ ] M9.3 Not adopted: a Log entry per export. The Log counts frames and Control's LAST line shows the newest
+      entry, so an export there would read as a shot. The export toast and the gallery are the record instead.
+- [x] M9.4 Docs: the `ARCHITECTURE.md` module table, data flow (§5.7 Develop), threading (who runs LUT work), error
       model (CardException, CubeException, ExportException), decisions D39–D46; `README.md` feature list and a
       screenshot; `docs/TASKS.md` section ticked; `AGENTS.md` Status line.
-- [ ] Manual (D70): the full flow on a card with 50+ shots: the grid loads, thumbnails arrive, a JPEG Fine download
+- [ ] Manual (D70, pending: needs the camera): the full flow on a card with 50+ shots: the grid loads, thumbnails arrive, a JPEG Fine download
       shows real progress, an export opens in the gallery with D70 EXIF, and an interval run pauses card reads
       without late shots. Record the results in `docs/PROTOCOL.md` ✅.
 

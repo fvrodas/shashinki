@@ -4,7 +4,9 @@ This document describes how Shashinki is structured and why.
 The behaviour spec, protocol reference and test plan are in [`ANDROID_PORT_PLAN.md`](ANDROID_PORT_PLAN.md); this file doesn't repeat them.
 Agent rules are in [`AGENTS.md`](AGENTS.md).
 
-Status: **M1–M5 implemented.** The remaining work is the real-camera checklist (plan §10.3) on a D70. Keep this file in sync with the code as modules land.
+Status: **M1–M5 and the Develop tab (`docs/DEVELOP_PLAN.md` M1–M9) implemented.** The remaining work is the
+real-camera checklist (plan §10.3, plus the Develop checks in `docs/TASKS.md`) on a D70. Keep this file in sync with
+the code as modules land.
 
 ---
 
@@ -318,6 +320,25 @@ ConnectViewModel / ShootViewModel / IntervalViewModel ◄── collect ── r
 - Single shots are blocked while a run is active; exposure changes are allowed (serialized by the session).
 - On `ACTION_USB_DEVICE_DETACHED`: close the camera and set `Lost` ("Camera disconnected"); the run stops as above.
   Plugging the camera back in reconnects automatically. Any in-flight `bulkTransfer` returns −1, which becomes a fatal `PtpTransportException`.
+
+### 5.6a Develop data flow
+
+```
+NikonCamera ─ listObjects / thumbnail / download (GetPartialObject chunks, D39)
+   ▲ guard {}                                   ObjectAdded ─► CameraRepository.objectsAdded
+CameraRepository ◄──────────── PhotoLibrary (@Singleton, memory only, D44; paused during runs, D41)
+                                   │ LibraryState, thumbnails, originals (last 3)
+                                   ▼
+LutStore (film looks + filesDir/luts) ─► DevelopViewModel ◄─ ImageDecoder (BitmapFactory → PixelImage)
+                                   │ picker previews (256 px) and graded preview (1280 px) via LutRendering
+                                   ▼
+                              PhotoExporter (GalleryExporter): full-size LUT, JPEG 95, EXIF + XMP splice (D45)
+                                   ▼
+                              MediaStore Pictures/Shashinki
+```
+
+Threading: card reads run on the PTP IO thread like every transaction; decoding and LUT work run on
+`Dispatchers.Default` (LUTs in parallel row bands); exports run in the application scope.
 
 ### 5.6 App UI
 
