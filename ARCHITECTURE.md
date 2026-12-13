@@ -114,6 +114,9 @@ Tests (JVM) are in `ptp-core/src/test/kotlin/dev/shashinki/ptp/{CodecTest,Sessio
 | `FilmLooks.kt` | `FilmLook`: Portrait 400, Slide 50, Cine 500T, Mono 400, generated as 33³ tables (D46) |
 | `Tiff.kt` | `SparseBytes` (a file's loaded byte ranges), `Tiff` reader (both byte orders, relative base), `Ifd`, `TiffEntry`, `TiffException.Missing` naming the range to fetch |
 | `NefExif.kt` | Rebuilds an EXIF APP1 segment from a NEF's IFD0 + EXIF IFD (values relocated, NEF image tags left out, Nikon MakerNote kept unless it overflows 64 KB) for exports of the embedded preview |
+| `NikonRaw.kt` | `NikonDecoder` (linearization table, canonical Huffman trees, two-column predictors; 12-bit lossy/lossless), `NikonEncoder` (its lossless inverse, for tests and the demo), `RawImage`, `NikonCurve`, `RawException` |
+| `RawDeveloper.kt` | `RawSettings` (exposure, warmth, highlights), `RawMeta`, `CameraColour` (D70 matrix → sRGB, daylight balance), `ColorBalance` (0100/0102/0103), `RawDeveloper` (half-size binning or bilinear full size → sRGB with a highlight shoulder), `RawSynth` (the reverse, for tests and the demo) |
+| `NefRaw.kt` | `NefRaw.decode(nef)` → `DecodedNef` (raw data + colour meta); rejects decodes with over 1% out-of-curve samples |
 | `TiffWriter.kt` | Writes TIFFs in either byte order (blobs and IFDs in call order); used by `NefExif` and the demo camera's NEFs |
 | `NefLayout.kt` | `NefLayout.parse`: a NEF's thumbnail, embedded JPEG preview (size from its SOF), raw strip (compression, bits, CFA) and Nikon MakerNote fields; returns `NeedMore(offset, length)` until it has what it needs |
 | `JpegMetadata.kt` | JPEG segments: read `ExifData`, unlink the EXIF thumbnail, build EXIF and XMP APP1 segments, `splice` (D45) |
@@ -157,7 +160,7 @@ capture confirmed through split interrupt packets. `AndroidUsbIo`, permission an
 | `ui/theme/Theme.kt` | Dark instrument palette, Departure Mono type scale, square shapes; exposed as `Shashinki.colors` / `Shashinki.type` and mapped onto Material 3 (D30) |
 | `res/font/departure_mono.otf`, `res/font/dseg14_classic_regular.ttf`, `res/drawable/px_*.xml` | Departure Mono and DSEG14 Classic (both OFL), and pixel icons from the Memory set (Apache-2.0); notices in `licenses/` |
 | `ui/shoot/SettingsDialog.kt`, `ui/shoot/SettingsViewModel.kt` | Settings sheet |
-| `data/Settings.kt`, `data/ShotFeedback.kt` | `SettingsStore` (DataStore), vibration feedback |
+| `data/Settings.kt`, `data/ShotFeedback.kt` | `SettingsStore` (DataStore): keep screen on, vibrate, last plan, `DevelopMethod` (PREVIEW / RAW); vibration feedback |
 | `data/Preset.kt`, `data/PresetResolver.kt`, `data/PresetStore.kt` | Preset model and built-ins; matching presets to the camera's offered values (D34); `PresetStore` (DataStore + JSON, D35) |
 | `ui/shoot/Lcd.kt` | Camera-style header LCD and its `LcdReadout` formatting (D37) |
 | `ui/shoot/PresetsSheet.kt`, `ui/shoot/PresetsViewModel.kt` | Presets sheet (save form, saved and built-in lists, in-place delete confirm) |
@@ -167,7 +170,7 @@ capture confirmed through split interrupt packets. `AndroidUsbIo`, permission an
 | `data/develop/RenderedDemoCamera.kt` | Demo card of rendered photos (Canvas → JPEG in memory) with D70-like EXIF and thumbnails |
 | `data/develop/Developer.kt` | `ImageDecoder` seam and `AndroidImageDecoder` (subsampled, upright previews; thumbnails) |
 | `data/develop/LutStore.kt` | `LutStore` / `DataStoreLuts`: film looks first, then imported `.cube` files (validated, de-duplicated by SHA-256) in `filesDir/luts` with a JSON index in DataStore; parsed tables cached (~32 MB); `importSources(uris)` |
-| `data/develop/PixelImage.kt` | `PixelImage` (ARGB pixels + size, box downscale) and `LutRendering` (LUT in parallel row bands on `Dispatchers.Default`) |
+| `data/develop/PixelImage.kt` | `PixelImage` (ARGB pixels + size, box downscale, `oriented`), `RawRendering` (raw development in parallel row bands) and `LutRendering` (LUT in parallel row bands on `Dispatchers.Default`) |
 | `ui/develop/DevelopTab.kt`, `ui/develop/DevelopViewModel.kt` | Develop tab (`DevelopActions` callbacks): card grid (badges, states, paused note, pull to refresh), download overlay, photo pane; steps Library → Picker → Editor with Back |
 | `data/develop/GalleryExporter.kt` | `PhotoExporter` / `GalleryExporter`: full-size decode, LUT in 256-row bands, JPEG 95, EXIF spliced (thumbnail unlinked) + XMP look note, streamed into MediaStore `Pictures/Shashinki` (`IS_PENDING`, `DATE_TAKEN` from EXIF); legacy file + insert on Android 8–9; `ExportException.*` |
 | `ui/develop/Editor.kt` | Editor: graded preview over the original at `alpha = strength` (D42), hold to compare, pinch zoom, strength slider; full width on wide windows (photo \| controls) |
@@ -320,7 +323,10 @@ ConnectViewModel / ShootViewModel / IntervalViewModel ◄── collect ── r
   disconnect (D44). A lone NEF's "original" is its embedded JPEG preview: the library reads the NEF's 64 KB head,
   then only the ranges `NefLayout` and `NefExif` ask for, downloads the preview's bytes (about 0.9 s on the D70,
   against 6.3 s for the whole NEF) and splices in the rebuilt EXIF (D47). Without GetPartialObject it downloads the
-  whole NEF and slices it. While an interval runs it makes no card reads; cached data still serves, and added files are read
+  whole NEF and slices it. With **Settings → Develop NEFs from → Raw data** (D48), `downloadRaw` fetches the whole NEF
+  of a lone NEF or a NEF+JPEG pair, `DevelopViewModel` decodes it (`NefRaw`), renders a half-size preview
+  (`RawRendering`), re-renders it on raw slider changes (debounced 120 ms) and exports full size through
+  `GalleryExporter.exportRaw`; undecodable raw data falls back to the preview with a message. While an interval runs it makes no card reads; cached data still serves, and added files are read
   when the run ends (D41). A download in progress stops after its chunk when a run starts.
 - `IntervalService` owns the run's lifetime: it calls `IntervalController.run(plan)` in its own scope, holds a partial
   wake lock bounded to plan total + 5 min, shows an ongoing notification (system chronometer countdown, camera battery,
@@ -384,7 +390,8 @@ Threading: card reads run on the PTP IO thread like every transaction; decoding 
 - **Sheets** (`Sheet`) run in their own dialog window so any composable can open one; they draw their own scrim and
   animate out before dismissing. Used for the value picker, stop/eject confirmations and settings.
 - **Confirmations:** stopping a run, or ejecting during one, asks first (the shot in flight still finishes).
-- **Settings** (a sheet from the header, stored with DataStore): keep the screen on while shooting (default on),
+- **Settings** (a sheet from the header, stored with DataStore): how NEFs are developed (camera preview or raw data),
+  keep the screen on while shooting (default on),
   vibrate on each shot (`ShotFeedback`, used by single shots and interval runs), and the last started plan, which
   pre-fills the intervalometer fields.
 - **Presets** (a sheet from the Exposure and Intervalometer section heads): save the current exposure and/or interval
@@ -505,6 +512,7 @@ It implements `Transport` + `EventSource` and emulates a D70 at the container le
 | D44 | Photo data lives only in memory: thumbnail LRU (~4 MB), the last 3 originals, previews; all cleared on disconnect and trimmed under memory pressure. Only imported LUTs and the gallery export touch storage | Photos are read live from the camera; nothing goes stale or is left behind on the phone. Peak about 55 MB during an export | A disk cache in `cacheDir` (avoids re-downloads, but leaves copies and needs a "clear" setting) |
 | D42 | The strength slider's preview is the full-strength render drawn over the original at `alpha = strength`; the export applies the same blend per pixel (`LutApplier` strength) | The blend is linear in 8-bit sRGB, so the two agree within one level (tested); the slider never re-renders | Re-rendering on every slider change (janky at 1280 px); a GPU shader (API 33+ or GL plumbing) |
 | D47 (supersedes D40) | A lone NEF is developed from its embedded JPEG preview (full size, 3008×2000, on the D70 ✅), read by byte range with GetPartialObject; the NEF's EXIF is rebuilt into the preview (`NefExif`), keeping the MakerNote | Reuses the whole JPEG pipeline; reads about 1/7 of the file over USB 1.1; no raw decoder needed for full-size exports | Downloading the whole NEF for its preview; a raw decoder first (stage B, after the decision gate) |
+| D48 | Raw development (stage B) is an option next to the preview (D47), chosen in Settings; the decoder and colour pipeline are pure Kotlin in `develop-core`, D70 first (colour matrix from public data, white balance from ColorBalance 0103, centred crop to the preview's size, bilinear demosaicing for export and 2×2 binning for previews) | The user keeps the fast path and opts into latitude; JVM-testable, no NDK, no LGPL obligations (rules 1, 8); a failed decode falls back to the preview | LibRaw through the NDK; raw only; AHD demosaicing now (slower, can follow if bilinear shows artefacts) |
 
 Add new decisions at the end. Don't rewrite old ones; mark them "superseded by D*n*".
 

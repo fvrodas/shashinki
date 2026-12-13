@@ -157,12 +157,13 @@ Plan: `docs/DEVELOP_PLAN.md` §7. Stage A first; stage B only after the decision
 - [x] R2 Develop lone NEFs from the embedded preview (byte-range reads, rebuilt EXIF)
   - Verified on the Pixel 6a emulator: the demo's NEF opens from its preview, exports with D70 EXIF and the MakerNote
   - [ ] Manual (D70): open and export a NEF from the 133-file card; time the preview download
-- [ ] Decision gate: stop after stage A, or decode raw
-- [ ] R3 Download the raw strip
-- [ ] R4 Nikon compressed NEF decompression
-- [ ] R5 Demosaic and colour
-- [ ] R6 Raw controls in the editor (exposure, white balance, highlights)
-- [ ] R7 Polish and hardware run
+- [x] Decision gate: stage A is good; stage B added as an option (Settings → Develop NEFs from)
+- [x] B1 Nikon compressed NEF decoding (`NikonDecoder`, `NikonEncoder` for tests)
+- [x] B2 Raw → sRGB (`RawDeveloper`: white balance, D70 matrix, binning/bilinear, exposure, warmth, highlights)
+- [x] B3 Setting, raw path in library/ViewModel/exporter, raw sliders in the editor, demo NEFs with real raw data, fallback to the preview
+  - Verified on the Pixel 6a emulator: Raw data setting, demo NEF opened from its sensor data, +1.2 EV re-render, export with EXIF and raw note
+- [x] B4 Docs
+- [ ] Manual (D70): open a NEF with **Raw data**; check it decodes (no fallback message), colours and white balance against the preview, and the timings
 
 ## Outstanding
 

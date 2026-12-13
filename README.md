@@ -10,7 +10,8 @@ The phone is the USB host; plug the camera in with an OTG cable.
 - **Session log** of every shot, single or interval
 - **Develop**: browse the photos on the camera's card, apply a `.cube` LUT (four built-in film-era looks, or your own)
   with a strength slider, and export a full-size JPEG to the gallery with the camera's EXIF. NEFs are developed from
-  the full-size preview the camera stores inside them, reading only that part of the file. Photos are read straight
+  the full-size preview the camera stores inside them (fast, reading only that part of the file) or, if you choose
+  **Raw data** in Settings, from the sensor data itself, with exposure, warmth and highlight controls (experimental) Photos are read straight
   from the camera and kept in memory only; nothing but the export is written to the phone
 - **Demo mode** with an emulated D70, so you can try everything without a camera
 
@@ -76,7 +77,7 @@ Requirements: Android 8.0 (API 26) or later with USB host (OTG) support.
 ```sh
 ./gradlew :ptp-core:test                 # protocol, exposure and intervalometer tests (JVM)
 ./gradlew :ptp-android:testDebugUnitTest # USB framing tests (JVM)
-./gradlew :develop-core:test             # .cube parser, LUT engine, film looks, JPEG metadata (JVM)
+./gradlew :develop-core:test             # .cube, LUTs, film looks, JPEG/NEF metadata, raw decoding (JVM)
 ./gradlew :app:testDebugUnitTest         # repository, service and Compose UI tests (JVM + Robolectric)
 ./gradlew lint
 ./gradlew :app:installDebug              # then tap "Try the demo camera"
@@ -93,7 +94,7 @@ Toolchain: JDK 17, Gradle wrapper (9.9.2), AGP 9.5, Kotlin 2.4. Android SDK plat
 |---|---|
 | `ptp-core` | Pure Kotlin/JVM: PTP codecs and session, Nikon exposure/capture logic, the intervalometer, and `FakeCamera` |
 | `ptp-android` | Android library: USB transport (bulk + interrupt), device discovery, permission, `CameraConnector` |
-| `develop-core` | Pure Kotlin/JVM: `.cube` parser, LUT application with strength, film looks, in-memory JPEG EXIF/XMP splicing |
+| `develop-core` | Pure Kotlin/JVM: `.cube` parser, LUT application with strength, film looks, JPEG EXIF/XMP splicing, NEF parsing and raw development |
 | `app` | Jetpack Compose app: Connect and Shoot screens (Control, Interval, Log, Develop), `IntervalService`, settings |
 
 ## Documentation

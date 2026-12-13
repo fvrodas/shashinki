@@ -6,8 +6,8 @@ the user sets the LUT's strength with a slider and exports the result as a JPEG 
 camera's metadata.
 
 > **Status:** M1–M9 implemented on branch `ft/develop`, one commit per milestone. Pending: the D70 hardware checks
-> (M2, M9) and an export on an Android 8–9 device (M8). See `docs/TASKS.md`. Part 2 (RAW, §7): R1 done and run on
-> the D70 (full-size preview, §7.1); L1 (listing speed) and R2 (NEFs from their preview) done; next the decision gate (§7.3).
+> (M2, M9) and an export on an Android 8–9 device (M8). See `docs/TASKS.md`. Part 2 (RAW, §7): R1, L1, R2 and stage B
+> (raw development as a Settings option) done; the D70 checks are pending.
 
 This plan follows the repo's conventions: `AGENTS.md` hard rules, the `ARCHITECTURE.md` decisions and the task style of
 `docs/TASKS.md`. Each milestone below is one branch (or one group of commits), can be tested on its own, and ends in a
@@ -588,6 +588,12 @@ Look at stage A's results on real D70 files, then decide whether stage B is wort
   more milestones, a decode of an estimated 1–3 s per photo, and D70-specific code.
 
 ### 7.4 Stage B: a pure-Kotlin raw decoder (D70)
+
+> **Done as an option** (after the gate, at the user's request): Settings → *Develop NEFs from* → Camera preview
+> (default) or Raw data. Implemented as B1 (decoder), B2 (colour), B3 (app, setting, sliders, demo raw data), B4
+> (docs); see `docs/TASKS.md`. Differences from the R3–R7 sketch below: R3 downloads the whole NEF (the raw strip is
+> most of it anyway); R5 uses bilinear demosaicing for export and 2×2 binning for previews (AHD left for later); R6's
+> white-balance control is a warmth slider on top of the as-shot balance. Still to do: the D70 check (R7).
 
 All decoding lives in `develop-core` (pure Kotlin, JVM tests). Memory, at full size:
 - 3008 × 2000 × 16-bit raw ≈ 12 MB;

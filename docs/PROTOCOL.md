@@ -134,6 +134,13 @@ behind a download (D39).
   offset 6 312). **WB_RBLevels (0x000C) is absent**: white balance must come from another tag (probably
   ColorBalance 0x0097; to check before RAW R5).
 
+Raw decoding (stage B, D48), **to be checked on a D70 NEF**: the decoder assumes the 12-bit lossy Huffman tree
+`{0,1,5,1,1,1,1,1,1,2,0,0,0,0,0,0 | 5,4,3,6,2,7,1,0,8,9,11,10,12}`, starting predictors at bytes 2–9 of the
+linearization table and its curve at byte 12 (1 412 B = 12 + 700 × 2, so a 700-entry direct curve), white balance
+from ColorBalance (0x0097) version 0103 (levels R, G, B, G after 20 bytes), and the D70 colour matrix
+`7732 −2422 −789 / −8238 15884 2498 / −859 783 7330` (× 1/10 000, camera → XYZ D65). If a real file decodes with
+more than 1% out-of-curve samples, the app falls back to the preview and says so.
+
 Expected layout in general (other bodies may differ):
 - IFD0: a small thumbnail (160×120 RGB strips), Make/Model, SubIFDs (0x014A) and the EXIF IFD (0x8769).
 - A SubIFD with the embedded JPEG preview (JPEGInterchangeFormat 0x0201 / Length 0x0202). Its size is the open
