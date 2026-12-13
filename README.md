@@ -8,7 +8,7 @@ The phone is the USB host; plug the camera in with an OTG cable.
 - **Intervalometer**: N shots, one every T, after an optional delay. It keeps a fixed schedule, runs with the screen off
   (foreground service + wake lock) and stops cleanly from the app or the notification
 - **Session log** of every shot, single or interval
-- **Develop**: browse the photos on the camera's card, apply a `.cube` LUT (four built-in film-era looks, or your own)
+- **Dark Room**: browse the photos on the camera's card, apply a `.cube` LUT (four built-in film-era looks, or your own)
   with a strength slider, and export a full-size JPEG to the gallery with the camera's EXIF. NEFs are developed from
   the full-size preview the camera stores inside them (fast, reading only that part of the file) or, if you choose
   **Raw data** in Settings, from the sensor data itself, with exposure, warmth and highlight controls (experimental) Photos are read straight
@@ -19,12 +19,12 @@ The phone is the USB host; plug the camera in with an OTG cable.
 - A **camera-style LCD** in the header: shutter, aperture, ISO, mode, battery and frames left on the card
 
 The UI is a dark, instrument-style design set in [Departure Mono](https://departuremono.com), with Control,
-Interval, Log and Develop tabs (a side rail in landscape).
+Interval, Log and Dark Room tabs (a side rail in landscape).
 
 Reference body: **Nikon D70** (firmware V2.00). Other Nikon bodies in PTP mode are detected and marked "untested";
 the code falls back to Nikon's vendor operations where the standard ones are missing.
 
-> **Status:** all milestones, including the Develop tab, are implemented and tested on the JVM, under Robolectric and on
+> **Status:** all milestones, including the Dark Room tab, are implemented and tested on the JVM, under Robolectric and on
 > an emulator with the demo camera. The real-camera checklist (`ANDROID_PORT_PLAN.md` §10.3) still has to be run on a D70.
 
 ## Screenshots
@@ -45,7 +45,7 @@ Taken on a Pixel 6a emulator with the demo camera.
   <tr>
     <td align="center"><img src="docs/screenshots/07-log.png" width="220" alt="Session log of single and interval frames"><br>Session log</td>
     <td align="center"><img src="docs/screenshots/08-settings.png" width="220" alt="Settings sheet"><br>Settings</td>
-    <td align="center"><img src="docs/screenshots/10-develop.png" width="220" alt="Develop tab: the card's photos as a grid with RAW and NEF+JPG badges"><br>Develop</td>
+    <td align="center"><img src="docs/screenshots/10-develop.png" width="220" alt="Dark Room tab: the card's photos as a grid with RAW and NEF+JPG badges"><br>Dark Room</td>
   </tr>
   <tr>
     <td align="center"><img src="docs/screenshots/11-looks.png" width="220" alt="LUT picker: the photo rendered through each film look and an imported LUT, with an Import tile"><br>Looks</td>
@@ -64,7 +64,7 @@ Taken on a Pixel 6a emulator with the demo camera.
    lens aperture ring at its minimum aperture.
 2. Connect the camera with a USB OTG adapter and turn it on. Android offers to open Shashinki and grants USB access.
 3. Use the mode dial as usual: aperture is editable in A/M, shutter in S/M, ISO in P/S/A/M. Locked rows say why.
-4. To develop a photo, open **Develop**, pick a JPEG (shoot RAW+JPEG if you also want NEFs), choose a look or tap
+4. To develop a photo, open **Dark Room**, pick a JPEG (shoot RAW+JPEG if you also want NEFs), choose a look or tap
    **Import .cube**, set the strength and tap **Export to gallery**. A NEF on its own is developed from the camera's
    preview inside it. The file lands in `Pictures/Shashinki`.
 5. For long timelapses, both batteries drain. The app warns when the camera battery is below 20%. A powered OTG
@@ -95,7 +95,7 @@ Toolchain: JDK 17, Gradle wrapper (9.9.2), AGP 9.5, Kotlin 2.4. Android SDK plat
 | `ptp-core` | Pure Kotlin/JVM: PTP codecs and session, Nikon exposure/capture logic, the intervalometer, and `FakeCamera` |
 | `ptp-android` | Android library: USB transport (bulk + interrupt), device discovery, permission, `CameraConnector` |
 | `develop-core` | Pure Kotlin/JVM: `.cube` parser, LUT application with strength, film looks, JPEG EXIF/XMP splicing, NEF parsing and raw development |
-| `app` | Jetpack Compose app: Connect and Shoot screens (Control, Interval, Log, Develop), `IntervalService`, settings |
+| `app` | Jetpack Compose app: Connect and Shoot screens (Control, Interval, Log, Dark Room), `IntervalService`, settings |
 
 ## Documentation
 
@@ -103,7 +103,7 @@ Toolchain: JDK 17, Gradle wrapper (9.9.2), AGP 9.5, Kotlin 2.4. Android SDK plat
 - [`AGENTS.md`](AGENTS.md): working rules for contributors and coding agents
 - [`docs/PROTOCOL.md`](docs/PROTOCOL.md): the PTP and Nikon facts this relies on, with what was verified on hardware
 - [`docs/TASKS.md`](docs/TASKS.md): milestone task list
-- [`docs/DEVELOP_PLAN.md`](docs/DEVELOP_PLAN.md): the Develop tab's plan and milestones
+- [`docs/DEVELOP_PLAN.md`](docs/DEVELOP_PLAN.md): the Dark Room tab's plan and milestones (called Develop in the code)
 - [`ANDROID_PORT_PLAN.md`](ANDROID_PORT_PLAN.md): the original plan and test checklist
 
 ## AI notice

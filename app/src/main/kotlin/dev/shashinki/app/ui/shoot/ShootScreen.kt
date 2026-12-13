@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import dev.shashinki.app.R
@@ -65,7 +66,7 @@ enum class ShootTab(@DrawableRes val icon: Int, val label: Int) {
 }
 
 /**
- * The connected screen: the header with live status, and four tabs (Control, Interval, Log, Develop).
+ * The connected screen: the header with live status, and four tabs (Control, Interval, Log, Dark Room).
  * Phones get a bottom tab bar; wide landscape windows get a side rail and two-column tabs.
  */
 @Composable
@@ -257,10 +258,22 @@ private fun TabKey(tab: ShootTab, selected: Boolean, badge: Boolean, vertical: B
                     .background(c.fg),
             )
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        // Side padding keeps the label clear of the selection mark; a long label ("Dark Room") wraps in the rail.
+        Column(
+            // 6 dp leaves "INTERVAL" (about 74 dp) whole in the 88 dp rail while "DARK ROOM" wraps at its space.
+            Modifier.padding(horizontal = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             PxIcon(tab.icon, tint = color)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(tab.label).uppercase(), style = Shashinki.type.xs.copy(letterSpacing = 0.08.em), color = color)
+                Text(
+                    stringResource(tab.label).uppercase(),
+                    style = Shashinki.type.xs.copy(letterSpacing = 0.08.em),
+                    color = color,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                )
                 if (badge) Box(Modifier.padding(start = 4.dp).offset(y = (-1).dp).size(6.dp).background(c.accent))
             }
         }

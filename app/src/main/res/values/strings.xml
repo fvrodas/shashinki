@@ -32,7 +32,7 @@
     <string name="tab_control">Control</string>
     <string name="tab_interval">Interval</string>
     <string name="tab_log">Log</string>
-    <string name="tab_develop">Develop</string>
+    <string name="tab_develop">Dark Room</string>
     <string name="tab_running">Interval running</string>
     <string name="refresh">Re-read</string>
     <string name="refresh_description">Re-read the camera settings</string>

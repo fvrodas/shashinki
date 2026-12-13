@@ -14,7 +14,7 @@ v1 scope:
 - **remote capture**. Photos stay on the camera's card; nothing is downloaded;
 - an **intervalometer**: N shots, one every T, after an optional delay, with a fixed schedule and no drift.
 
-Added after v1: a **Develop** tab that reads photos from the card (read-only), applies `.cube` LUTs and exports JPEGs to
+Added after v1: a **Dark Room** tab (`Develop` in the code) that reads photos from the card (read-only), applies `.cube` LUTs and exports JPEGs to
 the gallery. Plan and milestones: [`docs/DEVELOP_PLAN.md`](docs/DEVELOP_PLAN.md). Photo data stays in memory (D44).
 
 NEFs are developed from their embedded JPEG preview (D47) or, when chosen in Settings, from their raw data (D48).

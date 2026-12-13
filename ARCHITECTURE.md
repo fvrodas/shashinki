@@ -366,8 +366,9 @@ Threading: card reads run on the PTP IO thread like every transaction; decoding 
 - Errors and locks become `UiText` (`describeError`, `describeLock`) and are resolved from `strings.xml` (plan §9.3).
 - **Design** (the `redesign` prototype): dark only, Departure Mono everywhere, hairline rules instead of cards,
   uppercase metadata labels, one accent colour for the shutter, recording and errors (D30).
-- **Tabs:** the Shoot screen has Control, Interval, Log and Develop tabs held in `rememberSaveable` state (D31).
-- **Develop tab:** a grid of the card's photos (thumbnails, `RAW` / `NEF+JPG` badges, newest first). Tapping a JPEG
+- **Tabs:** the Shoot screen has Control, Interval, Log and Dark Room tabs held in `rememberSaveable` state (D31).
+  Dark Room is `ShootTab.DEVELOP` / `ui/develop` in the code; tab labels wrap to two lines in the rail if needed.
+- **Dark Room tab:** a grid of the card's photos (thumbnails, `RAW` / `NEF+JPG` badges, newest first). Tapping a JPEG
   downloads it into memory with a progress overlay (Cancel), then opens the photo pane; a lone NEF explains why it
   can't be developed. Back steps editor → picker → grid (`BackHandler`). Wide windows show grid | photo side by side.
   `DevelopViewModel` is activity-scoped, so leaving the tab keeps the step; a disconnect returns to the grid.
