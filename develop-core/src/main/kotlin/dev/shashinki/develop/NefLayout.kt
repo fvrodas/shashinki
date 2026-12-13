@@ -47,6 +47,11 @@ public data class NikonMakerNote(
     /** NEFLinearizationTable (0x0096): where it is; decoded in stage B. */
     val linearizationOffset: Long? = null,
     val linearizationLength: Int? = null,
+    /** Byte order of the MakerNote's own TIFF (its values, e.g. the linearization table, use it). */
+    val bigEndian: Boolean = true,
+    /** ColorBalance (0x0097): white balance on bodies without WB_RBLevels, e.g. the D70 (expected version 0103). */
+    val colorBalanceOffset: Long? = null,
+    val colorBalanceLength: Int? = null,
 )
 
 /** The structure of a NEF file. */
@@ -74,6 +79,7 @@ public data class NefLayout(
             append("MakerNote v${m.version} at ${m.offset}: NEFCompression ${m.nefCompression ?: "?"}")
             if (m.wbLevels.isNotEmpty()) append(", WB ${m.wbLevels.joinToString("/") { "%.3f".format(java.util.Locale.ROOT, it.toDouble()) }}")
             m.linearizationOffset?.let { append(", linearization ${m.linearizationLength} B at $it") }
+            m.colorBalanceOffset?.let { append(", ColorBalance ${m.colorBalanceLength} B at $it") }
             appendLine()
         } ?: appendLine("MakerNote: not found")
     }.trimEnd()
@@ -230,6 +236,7 @@ private class NefParser(private val source: SparseBytes) {
         val mt = Tiff.of(source, base = at + 10) ?: return null
         val ifd = mt.ifd(mt.firstIfd)
         val lin = ifd[TAG_NIKON_LINEARIZATION]
+        val balance = ifd[TAG_NIKON_COLOR_BALANCE]
         return NikonMakerNote(
             offset = at,
             version = version,
@@ -237,6 +244,9 @@ private class NefParser(private val source: SparseBytes) {
             wbLevels = ifd[TAG_NIKON_WB_LEVELS]?.let(mt::rationals) ?: emptyList(),
             linearizationOffset = lin?.valueOffset,
             linearizationLength = lin?.byteLength?.toInt(),
+            bigEndian = mt.bigEndian,
+            colorBalanceOffset = balance?.valueOffset,
+            colorBalanceLength = balance?.byteLength?.toInt(),
         )
     }
 
@@ -260,6 +270,7 @@ private class NefParser(private val source: SparseBytes) {
         const val TAG_NIKON_WB_LEVELS = 0x000C
         const val TAG_NIKON_NEF_COMPRESSION = 0x0093
         const val TAG_NIKON_LINEARIZATION = 0x0096
+        const val TAG_NIKON_COLOR_BALANCE = 0x0097
 
         const val MAX_CHAIN = 4
         const val MAX_SUB_IFDS = 8
