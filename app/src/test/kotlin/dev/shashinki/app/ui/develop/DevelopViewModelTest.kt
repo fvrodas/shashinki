@@ -6,6 +6,10 @@ import androidx.lifecycle.viewModelScope
 import dev.shashinki.app.data.CameraRepository
 import dev.shashinki.app.data.FakeCameraLink
 import dev.shashinki.app.data.develop.CardPhoto
+import dev.shashinki.app.data.develop.DateStamp
+import dev.shashinki.app.data.develop.Stamp
+import dev.shashinki.app.data.develop.StampFormat
+import dev.shashinki.app.data.develop.StampPosition
 import dev.shashinki.app.data.develop.ExportException
 import dev.shashinki.app.data.develop.Exported
 import dev.shashinki.app.data.develop.ImageDecoder
@@ -71,6 +75,9 @@ internal class FakeSettingsStore(method: dev.shashinki.app.data.DevelopMethod = 
     override suspend fun setDevelopMethod(method: dev.shashinki.app.data.DevelopMethod) {
         settings.value = settings.value.copy(developMethod = method)
     }
+    override suspend fun setDateStamp(stamp: dev.shashinki.app.data.develop.DateStamp) {
+        settings.value = settings.value.copy(dateStamp = stamp)
+    }
 }
 
 /** Records exports instead of writing to the gallery. */
@@ -80,6 +87,8 @@ internal class FakeExporter : PhotoExporter {
     val hadLut = java.util.Collections.synchronizedList(mutableListOf<Boolean>())
     val rawCalls = java.util.Collections.synchronizedList(mutableListOf<dev.shashinki.develop.RawSettings>())
     var fail: Exception? = null
+    /** The stamp each export carried. */
+    val stamps = java.util.Collections.synchronizedList(mutableListOf<dev.shashinki.app.data.develop.Stamp?>())
     override suspend fun exportRaw(
         decoded: dev.shashinki.develop.DecodedNef,
         raw: dev.shashinki.develop.RawSettings,
@@ -88,12 +97,23 @@ internal class FakeExporter : PhotoExporter {
         lut: Lut?,
         lutName: String,
         strength: Float,
+        stamp: dev.shashinki.app.data.develop.Stamp?,
         onProgress: (Float) -> Unit,
     ): Exported {
         rawCalls += raw
+        stamps += stamp
         return Exported("content://media/2", "raw.jpg")
     }
-    override suspend fun export(original: ByteArray, filename: String, lut: Lut?, lutName: String, strength: Float, onProgress: (Float) -> Unit): Exported {
+    override suspend fun export(
+        original: ByteArray,
+        filename: String,
+        lut: Lut?,
+        lutName: String,
+        strength: Float,
+        stamp: dev.shashinki.app.data.develop.Stamp?,
+        onProgress: (Float) -> Unit,
+    ): Exported {
+        stamps += stamp
         onProgress(0.5f)
         fail?.let { throw it }
         calls += Triple(filename, lutName, strength)
@@ -390,6 +410,54 @@ class DevelopViewModelTest {
         } finally {
             restored.viewModelScope.cancel()
         }
+    }
+
+    @Test
+    fun `with the date stamp on, the editor shows it and the export prints it`() = runBlocking<Unit> {
+        openPhoto()
+        vm.chooseLut(LutEntry.ORIGINAL)
+        assertNull(await { it.step == DevelopStep.EDITOR }.stamp)
+        val on = DateStamp(enabled = true, position = StampPosition.TOP_LEFT, format = StampFormat.DMY_TIME)
+        settings.setDateStamp(on)
+        val stamp = assertNotNull(await { it.stamp != null }.stamp)
+        assertEquals(StampPosition.TOP_LEFT, stamp.position)
+        assertTrue(Regex("\\d\\d \\p{Lu}+ \\d{4} \\d\\d:\\d\\d").matches(stamp.text), stamp.text)
+        val message = async(start = CoroutineStart.UNDISPATCHED) { withTimeout(5_000) { vm.messages.first() } }
+        vm.export()
+        assertIs<DevelopMessage.Exported>(message.await())
+        assertEquals(listOf<Stamp?>(stamp), exporter.stamps)
+    }
+
+    @Test
+    fun `the stamp reads the EXIF date first, then the card's`() {
+        val setting = DateStamp(enabled = true, format = StampFormat.YMD_TIME)
+        fun photo(date: String) = CardPhoto(1, "DSC_0001.JPG", date, 3008, 2000, 1000, ObjectKind.JPEG)
+        val exif = dev.shashinki.develop.ExifData(dateTimeOriginal = "2026:12:12 18:30:05")
+        assertEquals("2026 DEC 12 18:30", DevelopViewModel.stamp(setting, photo("20261215T143005"), exif)?.text)
+        assertEquals("2026 DEC 15 14:30", DevelopViewModel.stamp(setting, photo("20261215T143005"), null)?.text)
+        assertNull(DevelopViewModel.stamp(setting.copy(enabled = false), photo("20261215T143005"), exif))
+        assertNull(DevelopViewModel.stamp(setting, photo(""), null))
+    }
+
+    @Test
+    fun `formats name the month in the phone's language and keep ASCII digits`() {
+        val t = java.time.LocalDateTime.of(2026, 12, 15, 14, 30)
+        val us = java.util.Locale.US
+        assertEquals("15 DEC 2026 14:30", StampFormat.DMY_TIME.format(t, us))
+        assertEquals("DEC 15 2026 14:30", StampFormat.MDY_TIME.format(t, us))
+        assertEquals("2026 DEC 15 14:30", StampFormat.YMD_TIME.format(t, us))
+        // German "Dez.": upper case, period dropped; Spanish "dic".
+        assertEquals("15 DEZ 2026 14:30", StampFormat.DMY_TIME.format(t, java.util.Locale.GERMANY))
+        assertEquals("15 DIC 2026 14:30", StampFormat.DMY_TIME.format(t, java.util.Locale.forLanguageTag("es-ES")))
+        assertTrue(StampFormat.YMD_TIME.format(t, java.util.Locale.forLanguageTag("ar-EG")).matches(Regex("2026 .+ 15 14:30")))
+    }
+
+    @Test
+    fun `formats saved by earlier versions map to the new ones`() {
+        assertEquals(StampFormat.DMY_TIME, StampFormat.named("DMY"))
+        assertEquals(StampFormat.MDY_TIME, StampFormat.named("MON_D_Y"))
+        assertEquals(StampFormat.YMD_TIME, StampFormat.named("YMD_TIME"))
+        assertNull(StampFormat.named("DAY_TIME"))
     }
 
     @Test

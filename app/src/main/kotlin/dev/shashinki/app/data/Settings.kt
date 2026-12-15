@@ -8,6 +8,9 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.shashinki.app.data.develop.DateStamp
+import dev.shashinki.app.data.develop.StampFormat
+import dev.shashinki.app.data.develop.StampPosition
 import dev.shashinki.app.ui.shoot.legacyToClockDigits
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
@@ -41,6 +44,8 @@ data class Settings(
     val lastPlan: PlanFields = PlanFields(),
     /** How NEFs are developed. */
     val developMethod: DevelopMethod = DevelopMethod.PREVIEW,
+    /** The capture date printed on developed photos. */
+    val dateStamp: DateStamp = DateStamp(),
 )
 
 interface SettingsStore {
@@ -53,6 +58,8 @@ interface SettingsStore {
     suspend fun saveLastPlan(plan: PlanFields)
 
     suspend fun setDevelopMethod(method: DevelopMethod)
+
+    suspend fun setDateStamp(stamp: DateStamp)
 }
 
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
@@ -77,6 +84,11 @@ class DataStoreSettings @Inject constructor(
                     delay = p[PLAN_DELAY_CLOCK] ?: p[PLAN_DELAY]?.let(::legacyToClockDigits) ?: defaults.lastPlan.delay,
                 ),
                 developMethod = p[DEVELOP_METHOD]?.let { name -> DevelopMethod.entries.firstOrNull { it.name == name } } ?: defaults.developMethod,
+                dateStamp = DateStamp(
+                    enabled = p[STAMP_ON] ?: defaults.dateStamp.enabled,
+                    position = p[STAMP_POSITION]?.let { n -> StampPosition.entries.firstOrNull { it.name == n } } ?: defaults.dateStamp.position,
+                    format = p[STAMP_FORMAT]?.let(StampFormat::named) ?: defaults.dateStamp.format,
+                ),
             )
         }
         .stateIn(scope, SharingStarted.Eagerly, Settings())
@@ -101,7 +113,18 @@ class DataStoreSettings @Inject constructor(
         store.edit { it[DEVELOP_METHOD] = method.name }
     }
 
+    override suspend fun setDateStamp(stamp: DateStamp) {
+        store.edit {
+            it[STAMP_ON] = stamp.enabled
+            it[STAMP_POSITION] = stamp.position.name
+            it[STAMP_FORMAT] = stamp.format.name
+        }
+    }
+
     private companion object {
+        val STAMP_ON = booleanPreferencesKey("date_stamp")
+        val STAMP_POSITION = stringPreferencesKey("date_stamp_position")
+        val STAMP_FORMAT = stringPreferencesKey("date_stamp_format")
         val DEVELOP_METHOD = stringPreferencesKey("develop_method")
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
         val VIBRATE = booleanPreferencesKey("vibrate_on_shot")

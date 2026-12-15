@@ -253,6 +253,7 @@
     <string name="develop_luts">Looks</string>
     <string name="develop_original">Original</string>
     <string name="develop_original_hint">No look: Export saves the photo as it is, without re-encoding it.</string>
+    <string name="develop_original_hint_stamp">No look: Export saves the photo as it is, with the date stamp.</string>
     <string name="develop_import">Import .cube</string>
     <string name="develop_lut_delete">Delete</string>
     <string name="develop_lut_delete_title">Delete LUT?</string>
@@ -304,6 +305,14 @@
     <string name="develop_reset">Reset</string>
     <string name="develop_ev">%1$s EV</string>
     <string name="settings_camera">Camera</string>
+    <string name="settings_date_stamp">Date stamp on developed photos</string>
+    <string name="settings_date_stamp_note">Prints the capture date in the corner, like a film camera\'s date back. Shown in the editor and saved in exports.</string>
+    <string name="settings_date_stamp_position">Position</string>
+    <string name="settings_date_stamp_format">Format</string>
+    <string name="stamp_top_left">Top left</string>
+    <string name="stamp_top_right">Top right</string>
+    <string name="stamp_bottom_left">Bottom left</string>
+    <string name="stamp_bottom_right">Bottom right</string>
     <string name="develop_export_short">Export</string>
     <string name="develop_hold_to_compare">Hold to compare</string>
     <string name="develop_source_raw">RAW</string>

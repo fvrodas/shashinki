@@ -7,6 +7,12 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import dev.shashinki.app.data.DevelopMethod
 import dev.shashinki.app.data.Settings
+import dev.shashinki.app.data.develop.DateStamp
+import dev.shashinki.app.data.develop.StampFormat
+import dev.shashinki.app.data.develop.StampPosition
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsDisplayed
@@ -80,5 +86,31 @@ class SettingsDialogTest {
         rule.onNodeWithTag("setting-develop-PREVIEW").assertIsSelected()
         rule.onNodeWithTag("setting-develop-RAW").assertIsNotSelected().performClick()
         assertEquals(listOf(DevelopMethod.RAW), chosen)
+    }
+
+    @Test
+    fun theDateStampShowsItsOptionsOnlyWhenOn() {
+        val changes = mutableListOf<DateStamp>()
+        var stamp by mutableStateOf(DateStamp())
+        rule.setContent {
+            ShashinkiTheme {
+                SettingsDialog(Settings(dateStamp = stamp), onKeepScreenOn = {}, onVibrate = {}, onDismiss = {}, onDateStamp = { changes += it; stamp = it })
+            }
+        }
+        rule.onNodeWithTag("setting-stamp-TOP_LEFT").assertDoesNotExist()
+        rule.onNodeWithTag("setting-date-stamp").performScrollTo().assertIsOff().performClick()
+        rule.onNodeWithTag("setting-stamp-BOTTOM_RIGHT").performScrollTo().assertIsSelected()
+        rule.onNodeWithTag("setting-stamp-TOP_LEFT").performScrollTo().assertIsNotSelected().performClick()
+        rule.onNodeWithTag("setting-stamp-YMD_TIME").performScrollTo().assertIsSelected()
+        rule.onNodeWithTag("setting-stamp-DMY_TIME").performScrollTo().performClick()
+        assertEquals(
+            listOf(
+                DateStamp(enabled = true),
+                DateStamp(enabled = true, position = StampPosition.TOP_LEFT),
+                DateStamp(enabled = true, position = StampPosition.TOP_LEFT, format = StampFormat.DMY_TIME),
+            ),
+            changes,
+        )
+        rule.onNodeWithTag("setting-stamp-DMY_TIME").assertIsSelected()
     }
 }

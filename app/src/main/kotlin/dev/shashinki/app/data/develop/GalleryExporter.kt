@@ -4,6 +4,8 @@ import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Typeface
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
@@ -50,8 +52,8 @@ data class Exported(val uri: String, val displayName: String)
 interface PhotoExporter {
     /**
      * Applies [lut] at [strength] to [original] at full size and saves it as a JPEG in
-     * `Pictures/Shashinki` with the camera's metadata. [onProgress] gets 0..1. With no [lut]
-     * ("Original"), [original] is saved byte for byte.
+     * `Pictures/Shashinki` with the camera's metadata, printing [stamp] if given. [onProgress]
+     * gets 0..1. With no [lut] ("Original") and no [stamp], [original] is saved byte for byte.
      *
      * @throws ExportException
      */
@@ -61,13 +63,14 @@ interface PhotoExporter {
         lut: Lut?,
         lutName: String,
         strength: Float,
+        stamp: Stamp? = null,
         onProgress: (Float) -> Unit = {},
     ): Exported
 
     /**
      * Develops [decoded] raw data with [raw] settings at full size (stage B), applies [lut] at
-     * [strength] (none for "Original") and saves it like [export]. [exif] is the NEF's rebuilt
-     * EXIF segment, if any.
+     * [strength] (none for "Original"), prints [stamp] if given and saves it like [export]. [exif]
+     * is the NEF's rebuilt EXIF segment, if any.
      *
      * @throws ExportException
      */
@@ -79,6 +82,7 @@ interface PhotoExporter {
         lut: Lut?,
         lutName: String,
         strength: Float,
+        stamp: Stamp? = null,
         onProgress: (Float) -> Unit = {},
     ): Exported
 }
@@ -90,16 +94,19 @@ interface PhotoExporter {
  * Orientation tag keeps the photo upright in the gallery.
  */
 class GalleryExporter @Inject constructor(@ApplicationContext private val context: Context) : PhotoExporter {
+    private val typeface by lazy { StampPainter.typeface(context) }
+
     override suspend fun export(
         original: ByteArray,
         filename: String,
         lut: Lut?,
         lutName: String,
         strength: Float,
+        stamp: Stamp?,
         onProgress: (Float) -> Unit,
     ): Exported {
-        // "Original": the camera's own file, untouched (no re-encode, its metadata as is).
-        val jpeg = if (lut == null) original else develop(original, lut, lutName, strength, onProgress)
+        // "Original" without a stamp: the camera's own file, untouched (no re-encode, its metadata as is).
+        val jpeg = if (lut == null && stamp == null) original else develop(original, lut, lutName, strength, stamp, typeface, onProgress)
         val name = displayName(filename, lutName)
         val takenMs = JpegMetadata.readExif(original)?.let { it.dateTimeOriginal ?: it.dateTime }?.let(::exifMillis)
         val description = if (lut == null) lutName else description(lutName, strength)
@@ -116,10 +123,11 @@ class GalleryExporter @Inject constructor(@ApplicationContext private val contex
         lut: Lut?,
         lutName: String,
         strength: Float,
+        stamp: Stamp?,
         onProgress: (Float) -> Unit,
     ): Exported {
         val description = (if (lut == null) lutName else description(lutName, strength)) + rawNote(raw)
-        val jpeg = developRaw(decoded, raw, exif, lut, description, strength, onProgress)
+        val jpeg = developRaw(decoded, raw, exif, lut, description, strength, stamp, typeface, onProgress)
         val takenMs = exif?.let(JpegMetadata::readExifSegment)?.let { it.dateTimeOriginal ?: it.dateTime }?.let(::exifMillis)
         val saved = withContext(Dispatchers.IO) { save(jpeg, displayName(filename, lutName), takenMs, description) }
         onProgress(1f)
@@ -196,12 +204,21 @@ class GalleryExporter @Inject constructor(@ApplicationContext private val contex
         private const val BAND_ROWS = 256
 
         /**
-         * The developed JPEG, in memory: full-size decode, LUT applied in bands of rows, JPEG at
-         * [QUALITY], with the original's EXIF (thumbnail unlinked) and an XMP description.
+         * The developed JPEG, in memory: full-size decode, LUT (if any) applied in bands of rows,
+         * [stamp] (if any) printed upright, JPEG at [QUALITY], with the original's EXIF (thumbnail
+         * unlinked) and an XMP description.
          *
          * @throws ExportException.OutOfMemory or [ExportException.WriteFailed].
          */
-        suspend fun develop(original: ByteArray, lut: Lut, lutName: String, strength: Float, onProgress: (Float) -> Unit = {}): ByteArray =
+        suspend fun develop(
+            original: ByteArray,
+            lut: Lut?,
+            lutName: String,
+            strength: Float,
+            stamp: Stamp? = null,
+            typeface: Typeface = Typeface.MONOSPACE,
+            onProgress: (Float) -> Unit = {},
+        ): ByteArray =
             withContext(Dispatchers.Default) {
                 val bitmap = try {
                     BitmapFactory.decodeByteArray(original, 0, original.size, BitmapFactory.Options().apply { inMutable = true })
@@ -210,13 +227,14 @@ class GalleryExporter @Inject constructor(@ApplicationContext private val contex
                 } ?: throw ExportException.WriteFailed()
                 try {
                     onProgress(0.1f)
-                    applyInBands(bitmap, LutApplier(lut), strength) { onProgress(0.1f + 0.7f * it) }
+                    if (lut != null) applyInBands(bitmap, LutApplier(lut), strength) { onProgress(0.1f + 0.7f * it) }
+                    stamp?.let { printStamp(bitmap, JpegMetadata.readExif(original)?.orientation ?: 1, it, typeface) }
                     val encoded = ByteArrayOutputStream(original.size * 3 / 2)
                     if (!bitmap.compress(Bitmap.CompressFormat.JPEG, QUALITY, encoded)) throw ExportException.WriteFailed()
                     onProgress(0.9f)
                     val segments = listOfNotNull(
                         JpegMetadata.exifSegment(original)?.let(JpegMetadata::withoutThumbnail),
-                        JpegMetadata.xmpSegment(description(lutName, strength), "Shashinki"),
+                        JpegMetadata.xmpSegment(if (lut == null) lutName else description(lutName, strength), "Shashinki"),
                     )
                     JpegMetadata.splice(encoded.toByteArray(), *segments.toTypedArray())
                 } catch (e: OutOfMemoryError) {
@@ -227,8 +245,9 @@ class GalleryExporter @Inject constructor(@ApplicationContext private val contex
             }
 
         /**
-         * The developed JPEG from raw data, in memory: full-size render, LUT (if any) in bands, JPEG at
-         * [QUALITY], with [exif] and an XMP [description]. Pixels stay unrotated (Orientation is in [exif]).
+         * The developed JPEG from raw data, in memory: full-size render, LUT (if any) in bands, [stamp]
+         * (if any), JPEG at [QUALITY], with [exif] and an XMP [description]. Pixels stay unrotated
+         * (Orientation is in [exif]).
          */
         suspend fun developRaw(
             decoded: DecodedNef,
@@ -237,6 +256,8 @@ class GalleryExporter @Inject constructor(@ApplicationContext private val contex
             lut: Lut?,
             description: String,
             strength: Float,
+            stamp: Stamp? = null,
+            typeface: Typeface = Typeface.MONOSPACE,
             onProgress: (Float) -> Unit = {},
         ): ByteArray = withContext(Dispatchers.Default) {
             val image = try {
@@ -253,6 +274,7 @@ class GalleryExporter @Inject constructor(@ApplicationContext private val contex
             }
             try {
                 if (lut != null) applyInBands(bitmap, LutApplier(lut), strength) { onProgress(0.5f + 0.35f * it) }
+                stamp?.let { printStamp(bitmap, exif?.let(JpegMetadata::readExifSegment)?.orientation ?: 1, it, typeface) }
                 val encoded = ByteArrayOutputStream(image.width * image.height / 2)
                 if (!bitmap.compress(Bitmap.CompressFormat.JPEG, QUALITY, encoded)) throw ExportException.WriteFailed()
                 onProgress(0.9f)
@@ -263,6 +285,11 @@ class GalleryExporter @Inject constructor(@ApplicationContext private val contex
             } finally {
                 bitmap.recycle()
             }
+        }
+
+        /** Prints [stamp] on the stored (unrotated) [bitmap] so it reads upright once [orientation] is applied. */
+        private fun printStamp(bitmap: Bitmap, orientation: Int, stamp: Stamp, typeface: Typeface) {
+            StampPainter.drawStored(Canvas(bitmap), bitmap.width, bitmap.height, orientation, stamp, typeface)
         }
 
         /** " · raw +0.3 EV, warmth +0.20, highlights 0.50" (only the settings that differ from default). */

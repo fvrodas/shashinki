@@ -7,6 +7,7 @@ import dev.shashinki.app.data.CameraRepository
 import dev.shashinki.app.data.DevelopMethod
 import dev.shashinki.app.data.Settings
 import dev.shashinki.app.data.SettingsStore
+import dev.shashinki.app.data.develop.DateStamp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -48,5 +49,9 @@ class SettingsViewModel @Inject constructor(
 
     fun setDevelopMethod(method: DevelopMethod) {
         viewModelScope.launch { store.setDevelopMethod(method) }
+    }
+
+    fun setDateStamp(stamp: DateStamp) {
+        viewModelScope.launch { store.setDateStamp(stamp) }
     }
 }

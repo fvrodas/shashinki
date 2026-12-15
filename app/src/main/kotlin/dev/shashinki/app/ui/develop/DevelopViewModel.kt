@@ -9,7 +9,11 @@ import dev.shashinki.app.data.develop.CardPhoto
 import dev.shashinki.app.data.ApplicationScope
 import dev.shashinki.app.data.DevelopMethod
 import dev.shashinki.app.data.SettingsStore
+import dev.shashinki.app.data.develop.DateStamp
 import dev.shashinki.app.data.develop.DownloadState
+import dev.shashinki.app.data.develop.Stamp
+import dev.shashinki.app.data.develop.exifDateTime
+import java.time.LocalDateTime
 import dev.shashinki.app.data.develop.RawRendering
 import dev.shashinki.app.data.develop.oriented
 import dev.shashinki.develop.DecodedNef
@@ -90,6 +94,8 @@ data class DevelopUiState(
     val raw: RawSettings? = null,
     /** Which adjustment the editor's slider controls (kept here so it survives rotation). */
     val editorTab: EditorTab = EditorTab.STRENGTH,
+    /** The date stamp the editor previews and the export prints, if enabled in Settings and the photo has a date. */
+    val stamp: Stamp? = null,
 )
 
 /** One-off messages for the snackbar. */
@@ -149,10 +155,11 @@ class DevelopViewModel @Inject constructor(
     private val _messages = MutableSharedFlow<DevelopMessage>(extraBufferCapacity = 4)
     val messages: SharedFlow<DevelopMessage> = _messages.asSharedFlow()
 
-    val state: StateFlow<DevelopUiState> = combine(library.state, library.paused, local, lutStore.luts) { lib, paused, l, luts ->
+    val state: StateFlow<DevelopUiState> = combine(library.state, library.paused, local, lutStore.luts, settings.settings) { lib, paused, l, luts, s ->
         DevelopUiState(
             lib, paused, l.step, l.photo, l.downloading, l.preview, l.exif, luts,
             luts.firstOrNull { it.id == l.lutId } ?: LutEntry.ORIGINAL.takeIf { l.lutId == it.id }, l.strength, l.graded, l.exporting, l.raw, l.editorTab,
+            stamp(s.dateStamp, l.photo, l.exif),
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, DevelopUiState())
 
@@ -334,15 +341,16 @@ class DevelopViewModel @Inject constructor(
         if (bytes == null && rawSource == null) return
         if (l.exporting != null) return
         val name = state.value.lut?.name ?: return
+        val stamp = stamp(settings.settings.value.dateStamp, photo, l.exif)
         local.update { it.copy(exporting = 0f) }
         appScope.launch {
             try {
                 val lut = if (lutId == LutEntry.ORIGINAL_ID) null else lutStore.load(lutId) ?: throw ExportException.WriteFailed()
                 val progress = { p: Float -> local.update { if (it.exporting != null) it.copy(exporting = p) else it } }
                 val result = if (rawSource != null && rawSettings != null) {
-                    exporter.exportRaw(rawSource, rawSettings, exifSegment, photo.filename, lut, name, l.strength, progress)
+                    exporter.exportRaw(rawSource, rawSettings, exifSegment, photo.filename, lut, name, l.strength, stamp, progress)
                 } else {
-                    exporter.export(bytes!!, photo.filename, lut, name, l.strength, progress)
+                    exporter.export(bytes!!, photo.filename, lut, name, l.strength, stamp, progress)
                 }
                 _messages.tryEmit(DevelopMessage.Exported(result))
             } catch (e: CancellationException) {
@@ -495,6 +503,18 @@ class DevelopViewModel @Inject constructor(
     }
 
     companion object {
+        /**
+         * The stamp for [photo] under [setting]: its capture date (EXIF DateTimeOriginal, else
+         * DateTime, else the card's capture date) in the chosen format. `null` when off or undated.
+         */
+        fun stamp(setting: DateStamp, photo: CardPhoto?, exif: ExifData?): Stamp? {
+            if (!setting.enabled || photo == null) return null
+            val time = (exif?.dateTimeOriginal ?: exif?.dateTime)?.let(::exifDateTime)
+                ?: photo.captured?.let { runCatching { LocalDateTime.of(it.year, it.month, it.day, it.hour, it.minute, it.second) }.getOrNull() }
+                ?: return null
+            return Stamp(setting.format.format(time), setting.position)
+        }
+
         /** Long edge of the editor preview. */
         const val PREVIEW_EDGE = 1280
 

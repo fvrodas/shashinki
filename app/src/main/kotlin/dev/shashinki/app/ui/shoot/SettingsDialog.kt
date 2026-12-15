@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
@@ -34,6 +36,15 @@ import dev.shashinki.app.data.DevelopMethod
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.selectable
 import dev.shashinki.app.data.Settings
+import dev.shashinki.app.data.develop.DateStamp
+import dev.shashinki.app.data.develop.StampFormat
+import dev.shashinki.app.data.develop.StampPainter
+import dev.shashinki.app.data.develop.StampPosition
+import dev.shashinki.app.ui.theme.Dseg14
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.sp
+import java.time.LocalDateTime
 import dev.shashinki.app.ui.components.InstrumentButton
 import dev.shashinki.app.ui.components.Meta
 import dev.shashinki.app.ui.components.Rule
@@ -51,6 +62,7 @@ fun SettingsDialog(
     details: String? = null,
     onLoadDetails: () -> Unit = {},
     onDevelopMethod: (DevelopMethod) -> Unit = {},
+    onDateStamp: (DateStamp) -> Unit = {},
     onDisconnect: () -> Unit = {},
     intervalRunning: Boolean = false,
     intervalDone: Int = 0,
@@ -64,6 +76,8 @@ fun SettingsDialog(
             SwitchRow(stringResource(R.string.settings_vibrate), settings.vibrateOnShot, onVibrate, "setting-vibrate")
             Rule()
             DevelopMethodRow(settings.developMethod, onDevelopMethod)
+            Rule()
+            DateStampSection(settings.dateStamp, onDateStamp)
             Rule()
             Text(
                 stringResource(R.string.settings_plan_note),
@@ -147,6 +161,86 @@ private fun CameraDetails(details: String?, onLoad: () -> Unit) {
         }
     }
 }
+
+/**
+ * The date stamp printed on developed photos: on/off, then (when on) the corner and the format,
+ * each format shown as a sample in the stamp's own segment face.
+ */
+@Composable
+private fun DateStampSection(stamp: DateStamp, onChange: (DateStamp) -> Unit) {
+    val c = Shashinki.colors
+    Column(Modifier.fillMaxWidth()) {
+        SwitchRow(stringResource(R.string.settings_date_stamp), stamp.enabled, { onChange(stamp.copy(enabled = it)) }, "setting-date-stamp")
+        Text(stringResource(R.string.settings_date_stamp_note), style = Shashinki.type.sm, color = c.muted)
+        if (!stamp.enabled) {
+            Spacer(Modifier.height(12.dp))
+            return@Column
+        }
+        Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Meta(stringResource(R.string.settings_date_stamp_position))
+            for (row in StampPosition.entries.chunked(2)) {
+                Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (position in row) {
+                        Choice(
+                            selected = position == stamp.position,
+                            onSelect = { onChange(stamp.copy(position = position)) },
+                            tag = "setting-stamp-${position.name}",
+                            modifier = Modifier.weight(1f),
+                        ) { color -> Text(stringResource(position.label).uppercase(), style = Shashinki.type.sm, color = color, maxLines = 1) }
+                    }
+                }
+            }
+            Meta(stringResource(R.string.settings_date_stamp_format), Modifier.padding(top = 8.dp))
+            Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (format in StampFormat.entries) {
+                    val selected = format == stamp.format
+                    Choice(selected, { onChange(stamp.copy(format = format)) }, "setting-stamp-${format.name}", Modifier.fillMaxWidth()) { _ ->
+                        Text(
+                            format.format(SAMPLE_TIME),
+                            style = TextStyle(fontFamily = Dseg14, fontSize = 18.sp, color = if (selected) Color(StampPainter.COLOR) else c.fg),
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A square option in the design's language: filled when selected. */
+@Composable
+private fun Choice(
+    selected: Boolean,
+    onSelect: () -> Unit,
+    tag: String,
+    modifier: Modifier,
+    content: @Composable (Color) -> Unit,
+) {
+    val c = Shashinki.colors
+    Box(
+        modifier
+            .heightIn(min = 48.dp)
+            .background(if (selected) c.surface else c.bg, SquareShape)
+            .border(1.dp, if (selected) c.fg else c.ruleStrong, SquareShape)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .testTag(tag),
+        contentAlignment = Alignment.Center,
+    ) {
+        content(if (selected) c.fg else c.muted)
+    }
+}
+
+private val StampPosition.label: Int
+    get() = when (this) {
+        StampPosition.TOP_LEFT -> R.string.stamp_top_left
+        StampPosition.TOP_RIGHT -> R.string.stamp_top_right
+        StampPosition.BOTTOM_LEFT -> R.string.stamp_bottom_left
+        StampPosition.BOTTOM_RIGHT -> R.string.stamp_bottom_right
+    }
+
+/** The date the format samples show. */
+private val SAMPLE_TIME = LocalDateTime.of(2026, 12, 15, 14, 30)
 
 /** "Develop NEFs from": the camera preview (fast) or the raw sensor data (slower, more latitude). */
 @Composable

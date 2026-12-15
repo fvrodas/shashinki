@@ -97,6 +97,7 @@ private fun ShootRoute(
             details = details,
             onLoadDetails = settingsVm::loadDetails,
             onDevelopMethod = settingsVm::setDevelopMethod,
+            onDateStamp = settingsVm::setDateStamp,
             onDisconnect = viewModel::disconnect,
             intervalRunning = state.intervalRunning,
             intervalDone = state.intervalDone,

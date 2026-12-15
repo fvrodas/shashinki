@@ -181,6 +181,12 @@ Plan: `docs/DEVELOP_PLAN.md` §7. Stage A first; stage B only after the decision
 - [x] Grid thumbnails of vertical shots show upright: each photo's EXIF Orientation is read from its file head (one 4 KB GetPartialObject, cached for the session) and the camera thumbnail is rotated to match. Without GetPartialObject, thumbnails stay as the camera sends them. The demo's portrait scene is now a vertical shot (Orientation 6)
 - [ ] Manual (D70): with auto image rotation on, shoot a vertical JPEG and a vertical NEF; check both tiles are upright, and the extra read doesn't slow the grid noticeably
 
+## Date stamp
+
+- [x] Settings: a date stamp on developed photos (off by default), its corner (top/bottom, left/right) and its format (`DD MON YYYY HH:MM`, `MON DD YYYY HH:MM`, `YYYY MON DD HH:MM`; MON is the month's short name in the phone's language, upper case, without a period; formats saved by earlier builds map to the one with the same order), each format shown as a DSEG14 sample
+- [x] The editor previews the stamp over the photo; the export prints it at full size, upright through the EXIF Orientation. The date is EXIF DateTimeOriginal, else DateTime, else the card's capture date; undated photos get no stamp. "Original" with a stamp is re-encoded
+- [ ] Manual: check the stamp on the emulator and on a vertical D70 shot exported to the gallery
+
 ## Outstanding
 
 - Run the full hardware checklist (plan §10.3) on a D70, then mark the verified facts in `docs/PROTOCOL.md`.

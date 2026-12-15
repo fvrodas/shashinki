@@ -116,6 +116,59 @@ class GalleryExporterTest {
     }
 
     @Test
+    fun `a bottom-right stamp on an Orientation 6 photo lands top right in the stored pixels`() = runBlocking<Unit> {
+        val original = fixture() // 600 × 400 stored, Orientation 6: upright it is 400 × 600
+        val typeface = StampPainter.typeface(context)
+        val plain = GalleryExporter.develop(original, null, "Original", 1f)
+        val stamped = GalleryExporter.develop(original, null, "Original", 1f, Stamp("'26 12 12", StampPosition.BOTTOM_RIGHT), typeface)
+        val a = BitmapFactory.decodeByteArray(plain, 0, plain.size)
+        val b = BitmapFactory.decodeByteArray(stamped, 0, stamped.size)
+        fun diff(x0: Int, y0: Int, x1: Int, y1: Int): Double {
+            var sum = 0L
+            for (y in y0 until y1) for (x in x0 until x1) {
+                val p = a.getPixel(x, y)
+                val q = b.getPixel(x, y)
+                for (shift in intArrayOf(16, 8, 0)) sum += abs(((p shr shift) and 0xFF) - ((q shr shift) and 0xFF))
+            }
+            return sum.toDouble() / ((x1 - x0) * (y1 - y0) * 3)
+        }
+        // Upright bottom right (x near 400, y near 600) is stored at x near 600, y near 0.
+        assertTrue(diff(555, 10, 595, 180) > 4.0, "stamp region ${diff(555, 10, 595, 180)}")
+        assertTrue(diff(10, 220, 60, 390) < 1.0, "far corner ${diff(10, 220, 60, 390)}")
+        assertEquals(6, JpegMetadata.readExif(stamped)?.orientation)
+    }
+
+    @Test
+    fun `Original with a stamp is re-encoded with the camera's EXIF`() = runBlocking<Unit> {
+        val original = fixture()
+        val resolver: ContentResolver = context.contentResolver
+        val out = ByteArrayOutputStream()
+        val exported = GalleryExporter(context).export(original, "DSC_0003.JPG", null, "Original", 1f, Stamp("'26 12 12", StampPosition.TOP_LEFT))
+        resolver.openInputStream(android.net.Uri.parse(exported.uri))?.use { it.copyTo(out) }
+        assertFalse(original.contentEquals(out.toByteArray()))
+        assertEquals("NIKON D70", JpegMetadata.readExif(out.toByteArray())?.model)
+    }
+
+    @Test
+    fun `storedToUpright maps the stored corners where each Orientation shows them`() {
+        fun map(o: Int, x: Float, y: Float): Pair<Float, Float> {
+            val m = StampPainter.storedToUpright(o, 600f, 400f)
+            return (m[0] * x + m[1] * y + m[2]) to (m[3] * x + m[4] * y + m[5])
+        }
+        // The stored top-left pixel, as seen upright.
+        assertEquals(0f to 0f, map(1, 0f, 0f))
+        assertEquals(600f to 0f, map(2, 0f, 0f))
+        assertEquals(600f to 400f, map(3, 0f, 0f))
+        assertEquals(0f to 400f, map(4, 0f, 0f))
+        assertEquals(0f to 0f, map(5, 0f, 0f))
+        assertEquals(400f to 0f, map(6, 0f, 0f)) // turned clockwise: top left goes top right
+        assertEquals(400f to 600f, map(7, 0f, 0f))
+        assertEquals(0f to 600f, map(8, 0f, 0f))
+        // Orientation 6: the stored top-right corner ends up bottom right.
+        assertEquals(400f to 600f, map(6, 600f, 0f))
+    }
+
+    @Test
     fun `names and dates`() {
         assertEquals("DSC_0042_cine-800t.jpg", GalleryExporter.displayName("DSC_0042.JPG", "Cine 800T"))
         assertEquals("DSC_0042_teal-orange.jpg", GalleryExporter.displayName("DSC_0042.JPG", "Teal & Orange!"))

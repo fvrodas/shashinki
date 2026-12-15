@@ -35,6 +35,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.platform.LocalContext
+import dev.shashinki.app.data.develop.StampPainter
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -118,7 +123,7 @@ internal fun EditorPane(
                 )
             } else {
                 Text(
-                    stringResource(R.string.develop_original_hint),
+                    stringResource(if (state.stamp != null) R.string.develop_original_hint_stamp else R.string.develop_original_hint),
                     style = Shashinki.type.sm,
                     color = Shashinki.colors.muted,
                     modifier = Modifier.testTag("editor-original-hint"),
@@ -231,6 +236,17 @@ private fun Preview(state: DevelopUiState, strength: Float, compare: Boolean, mo
                     contentScale = ContentScale.Fit,
                     // Alpha in a lambda: a slider drag changes only the draw phase.
                     modifier = layer.graphicsLayer { alpha = if (comparing) 0f else strength }.testTag("editor-graded"),
+                )
+            }
+            state.stamp?.let { stamp ->
+                val context = LocalContext.current
+                val typeface = remember { StampPainter.typeface(context) }
+                // Drawn with the export's own painter, sized from the shown image, so the preview matches the file.
+                Spacer(
+                    layer
+                        .drawBehind { drawIntoCanvas { StampPainter.draw(it.nativeCanvas, size.width, size.height, stamp, typeface) } }
+                        .testTag("editor-stamp")
+                        .semantics { contentDescription = stamp.text },
                 )
             }
             if (compare) {
