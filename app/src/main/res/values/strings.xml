@@ -252,6 +252,7 @@
     <string name="develop_photo_description_pair">%1$s, %2$s, RAW and JPEG</string>
     <string name="develop_luts">Looks</string>
     <string name="develop_original">Original</string>
+    <string name="develop_original_hint">No look: Export saves the photo as it is, without re-encoding it.</string>
     <string name="develop_import">Import .cube</string>
     <string name="develop_lut_delete">Delete</string>
     <string name="develop_lut_delete_title">Delete LUT?</string>

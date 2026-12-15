@@ -113,4 +113,28 @@ class JpegMetadataTest {
         cut[3] = 28
         assertNull(JpegMetadata.readExifSegment(cut))
     }
+
+    /** The first [n] bytes of [bytes], as the grid reads a file's head from the camera. */
+    private fun head(bytes: ByteArray, n: Int) = SparseBytes(bytes.size.toLong()).also { it.add(0, bytes.copyOf(minOf(n, bytes.size))) }
+
+    @Test
+    fun `orientation is read from a JPEG's head, after other APP segments`() {
+        val xmp = JpegMetadata.xmpSegment("note", "Shashinki")
+        val jpeg = fakeJpeg(xmp, JpegMetadata.exifSegment(d70, makerNote = ByteArray(3_000)))
+        assertEquals(6, JpegMetadata.orientation(head(jpeg, 1_024)))
+        assertEquals(1, JpegMetadata.orientation(head(fakeJpeg(JpegMetadata.exifSegment(d70.copy(orientation = 1))), 1_024)))
+    }
+
+    @Test
+    fun `orientation is unknown without EXIF or when the head is too short`() {
+        val jpeg = fakeJpeg(JpegMetadata.exifSegment(d70))
+        assertNull(JpegMetadata.orientation(head(jpeg, 20)))
+        assertNull(JpegMetadata.orientation(SparseBytes.of(fakeJpeg())))
+        assertNull(JpegMetadata.orientation(SparseBytes.of(byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8, 9))))
+    }
+
+    @Test
+    fun `orientation is read from a NEF's head, in both byte orders`() {
+        for (big in listOf(true, false)) assertEquals(8, JpegMetadata.orientation(head(TestNef.build(big), 4_096)), "big=$big")
+    }
 }

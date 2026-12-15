@@ -4,6 +4,8 @@ import dev.shashinki.app.data.CameraRepository
 import dev.shashinki.app.data.CameraState
 import dev.shashinki.app.data.FakeCameraLink
 import dev.shashinki.app.data.testCameraConfig
+import dev.shashinki.develop.ExifData
+import dev.shashinki.develop.JpegMetadata
 import dev.shashinki.ptp.Ptp
 import dev.shashinki.ptp.nikon.ObjectKind
 import dev.shashinki.ptp.nikon.fake.FakeCamera
@@ -90,6 +92,27 @@ class PhotoLibraryTest {
         assertContentEquals(first, lib.thumbnail(photo))
         assertEquals(1, fake.count(Ptp.OC_GET_THUMB))
         assertContentEquals(first, lib.cachedThumbnail(photo))
+    }
+
+    @Test
+    fun `orientation is read once from the file's head, not the whole file`() = runBlocking<Unit> {
+        val (fake, _, lib) = setup()
+        val exif = JpegMetadata.exifSegment(ExifData(model = "NIKON D70", orientation = 6))
+        val body = ByteArray(20_000)
+        val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte()) + exif + body + byteArrayOf(0xFF.toByte(), 0xD9.toByte())
+        fake.card.add(FakeObject("DSC_0009.JPG", Ptp.OFC_EXIF_JPEG, jpeg, captureDate = FakeObject.date(90), width = 3008, height = 2000))
+        lib.refresh()
+        val photos = lib.ready(4).photos
+        val tall = photos.first { it.filename == "DSC_0009.JPG" }
+
+        val before = fake.objectBytesSent
+        assertEquals(6, lib.orientation(tall))
+        assertTrue(fake.objectBytesSent - before <= PhotoLibrary.ORIENTATION_HEAD)
+        val reads = fake.count(Ptp.OC_GET_PARTIAL_OBJECT)
+        assertEquals(6, lib.orientation(tall))
+        assertEquals(reads, fake.count(Ptp.OC_GET_PARTIAL_OBJECT))
+        // A file without EXIF is upright.
+        assertEquals(1, lib.orientation(photos.first { it.filename == "DSC_0001.JPG" }))
     }
 
     @Test

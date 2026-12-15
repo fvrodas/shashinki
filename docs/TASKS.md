@@ -171,6 +171,16 @@ Plan: `docs/DEVELOP_PLAN.md` §7. Stage A first; stage B only after the decision
   - Verified on the Pixel 6a emulator: the four looks on the colour chart
   - Not possible in a LUT: grain and halation (a spatial effect could be added to the editor later)
 
+## Original in the picker
+
+- [x] The picker's Original tile opens the editor with no look: the photo as it is, no Strength tab and no hold-to-compare. Export saves a JPEG source's bytes unchanged (`<name>_original.jpg`); a raw source keeps Exposure, Warmth and Highlights and is developed without a LUT
+  - Verified on the Pixel 6a emulator: a JPEG, a NEF from its preview and a NEF from raw data, each exported to the gallery
+
+## Portrait thumbnails
+
+- [x] Grid thumbnails of vertical shots show upright: each photo's EXIF Orientation is read from its file head (one 4 KB GetPartialObject, cached for the session) and the camera thumbnail is rotated to match. Without GetPartialObject, thumbnails stay as the camera sends them. The demo's portrait scene is now a vertical shot (Orientation 6)
+- [ ] Manual (D70): with auto image rotation on, shoot a vertical JPEG and a vertical NEF; check both tiles are upright, and the extra read doesn't slow the grid noticeably
+
 ## Outstanding
 
 - Run the full hardware checklist (plan §10.3) on a D70, then mark the verified facts in `docs/PROTOCOL.md`.

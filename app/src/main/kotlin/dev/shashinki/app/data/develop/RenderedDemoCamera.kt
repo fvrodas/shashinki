@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
@@ -59,8 +60,14 @@ class RenderedDemoCamera @Inject constructor() : DemoCamera {
     }
 
     private fun photo(name: String, scene: Scene, time: LocalDateTime, camera: FakeCamera): FakeObject {
-        val bitmap = createBitmap(WIDTH, HEIGHT)
-        scene.draw(Canvas(bitmap), WIDTH.toFloat(), HEIGHT.toFloat())
+        val bitmap = if (scene.tall) {
+            // Shot with the camera turned: stored sideways with Orientation 6, as the D70 does.
+            val upright = createBitmap(HEIGHT, WIDTH)
+            scene.draw(Canvas(upright), HEIGHT.toFloat(), WIDTH.toFloat())
+            Bitmap.createBitmap(upright, 0, 0, HEIGHT, WIDTH, Matrix().apply { setRotate(-90f) }, false).also { upright.recycle() }
+        } else {
+            createBitmap(WIDTH, HEIGHT).also { scene.draw(Canvas(it), WIDTH.toFloat(), HEIGHT.toFloat()) }
+        }
         val thumb = thumbnail(bitmap)
         val jpeg = jpeg(bitmap, 90)
         bitmap.recycle()
@@ -74,6 +81,7 @@ class RenderedDemoCamera @Inject constructor() : DemoCamera {
             exposureTime = Rational(camera.shutter, 10_000),
             fNumber = Rational(camera.fNumber, 100),
             iso = camera.iso.toInt(),
+            orientation = if (scene.tall) 6 else 1,
         )
         val withExif = JpegMetadata.splice(jpeg, JpegMetadata.exifSegment(exif, thumbnail = thumb))
         return FakeObject(
@@ -194,11 +202,14 @@ class RenderedDemoCamera @Inject constructor() : DemoCamera {
             }
         },
         PORTRAIT {
+            override val tall = true
+
             override fun draw(c: Canvas, w: Float, h: Float) {
                 vertical(c, w, h, Color.rgb(120, 110, 100), Color.rgb(40, 38, 36))
                 val p = Paint(Paint.ANTI_ALIAS_FLAG)
-                p.shader = RadialGradient(w * 0.5f, h * 0.42f, h * 0.3f, Color.rgb(236, 190, 160), Color.rgb(176, 120, 92), Shader.TileMode.CLAMP)
-                c.drawOval(w * 0.38f, h * 0.15f, w * 0.62f, h * 0.7f, p)
+                val m = minOf(w, h)
+                p.shader = RadialGradient(w * 0.5f, h * 0.42f, m * 0.3f, Color.rgb(236, 190, 160), Color.rgb(176, 120, 92), Shader.TileMode.CLAMP)
+                c.drawOval(w * 0.5f - m * 0.18f, h * 0.42f - m * 0.28f, w * 0.5f + m * 0.18f, h * 0.42f + m * 0.28f, p)
                 p.shader = null
                 p.color = Color.rgb(60, 70, 110)
                 c.drawRect(w * 0.25f, h * 0.72f, w * 0.75f, h, p)
@@ -264,6 +275,9 @@ class RenderedDemoCamera @Inject constructor() : DemoCamera {
                 }
             }
         };
+
+        /** Drawn upright in a tall frame and stored turned, with EXIF Orientation 6. */
+        open val tall: Boolean = false
 
         abstract fun draw(c: Canvas, w: Float, h: Float)
     }

@@ -102,6 +102,20 @@ class GalleryExporterTest {
     }
 
     @Test
+    fun `Original saves the camera's file untouched, named and described as Original`() = runBlocking<Unit> {
+        val original = fixture()
+        val resolver: ContentResolver = context.contentResolver
+        val out = java.io.ByteArrayOutputStream()
+        val exported = GalleryExporter(context).export(original, "DSC_0003.JPG", null, "Original", 1f)
+        assertEquals("DSC_0003_original.jpg", exported.displayName)
+        val values = shadowOf(resolver).insertStatements.single().contentValues
+        assertEquals("Original", values.getAsString(MediaStore.Images.ImageColumns.DESCRIPTION))
+        resolver.openInputStream(android.net.Uri.parse(exported.uri))?.use { it.copyTo(out) }
+        // What reached the gallery is the original, byte for byte.
+        assertContentEquals(original, out.toByteArray())
+    }
+
+    @Test
     fun `names and dates`() {
         assertEquals("DSC_0042_cine-800t.jpg", GalleryExporter.displayName("DSC_0042.JPG", "Cine 800T"))
         assertEquals("DSC_0042_teal-orange.jpg", GalleryExporter.displayName("DSC_0042.JPG", "Teal & Orange!"))

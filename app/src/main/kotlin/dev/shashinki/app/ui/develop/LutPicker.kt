@@ -48,8 +48,8 @@ import dev.shashinki.app.ui.components.Sheet
 import dev.shashinki.app.ui.theme.Shashinki
 
 /**
- * The LUT picker: the open photo rendered through each LUT. First the original, then the film
- * looks, then imported LUTs, and an Import tile. Long-press an imported LUT to delete it.
+ * The LUT picker: the open photo rendered through each LUT. First the original (no look: edit or
+ * export the photo as it is), then the film looks, then imported LUTs, and an Import tile. Long-press an imported LUT to delete it.
  */
 @Composable
 internal fun LutPickerPane(state: DevelopUiState, wide: Boolean, actions: DevelopActions, contentPadding: PaddingValues, modifier: Modifier) {
@@ -73,9 +73,9 @@ internal fun LutPickerPane(state: DevelopUiState, wide: Boolean, actions: Develo
                 name = stringResource(R.string.develop_original),
                 key = photoKey,
                 load = { actions.originalPreview() },
-                selected = false,
+                selected = state.lut?.isOriginal == true,
                 tag = "lut-original",
-                onClick = null,
+                onClick = { actions.onChooseLut(LutEntry.ORIGINAL) },
             )
         }
         items(state.luts, key = { it.id }) { lut ->

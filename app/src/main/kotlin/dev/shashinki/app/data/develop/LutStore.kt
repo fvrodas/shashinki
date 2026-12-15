@@ -42,7 +42,17 @@ data class LutEntry(
     val size: Int,
     /** SHA-256 of the imported file, to skip duplicates. Empty for built-ins. */
     val hash: String = "",
-)
+) {
+    /** The picker's "Original" choice: no look. */
+    val isOriginal: Boolean get() = id == ORIGINAL_ID
+
+    companion object {
+        const val ORIGINAL_ID = "original"
+
+        /** No look: the photo as it is. Not in the library; [name] is for metadata, the UI shows its own label. */
+        val ORIGINAL = LutEntry(ORIGINAL_ID, "Original", builtIn = true, size = 0)
+    }
+}
 
 /** Why an imported file was skipped. */
 sealed interface ImportProblem {

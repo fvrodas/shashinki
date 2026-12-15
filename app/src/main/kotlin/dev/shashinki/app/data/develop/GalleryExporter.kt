@@ -50,14 +50,15 @@ data class Exported(val uri: String, val displayName: String)
 interface PhotoExporter {
     /**
      * Applies [lut] at [strength] to [original] at full size and saves it as a JPEG in
-     * `Pictures/Shashinki` with the camera's metadata. [onProgress] gets 0..1.
+     * `Pictures/Shashinki` with the camera's metadata. [onProgress] gets 0..1. With no [lut]
+     * ("Original"), [original] is saved byte for byte.
      *
      * @throws ExportException
      */
     suspend fun export(
         original: ByteArray,
         filename: String,
-        lut: Lut,
+        lut: Lut?,
         lutName: String,
         strength: Float,
         onProgress: (Float) -> Unit = {},
@@ -65,7 +66,8 @@ interface PhotoExporter {
 
     /**
      * Develops [decoded] raw data with [raw] settings at full size (stage B), applies [lut] at
-     * [strength] and saves it like [export]. [exif] is the NEF's rebuilt EXIF segment, if any.
+     * [strength] (none for "Original") and saves it like [export]. [exif] is the NEF's rebuilt
+     * EXIF segment, if any.
      *
      * @throws ExportException
      */
@@ -74,7 +76,7 @@ interface PhotoExporter {
         raw: RawSettings,
         exif: ByteArray?,
         filename: String,
-        lut: Lut,
+        lut: Lut?,
         lutName: String,
         strength: Float,
         onProgress: (Float) -> Unit = {},
@@ -91,15 +93,16 @@ class GalleryExporter @Inject constructor(@ApplicationContext private val contex
     override suspend fun export(
         original: ByteArray,
         filename: String,
-        lut: Lut,
+        lut: Lut?,
         lutName: String,
         strength: Float,
         onProgress: (Float) -> Unit,
     ): Exported {
-        val jpeg = develop(original, lut, lutName, strength, onProgress)
+        // "Original": the camera's own file, untouched (no re-encode, its metadata as is).
+        val jpeg = if (lut == null) original else develop(original, lut, lutName, strength, onProgress)
         val name = displayName(filename, lutName)
         val takenMs = JpegMetadata.readExif(original)?.let { it.dateTimeOriginal ?: it.dateTime }?.let(::exifMillis)
-        val description = description(lutName, strength)
+        val description = if (lut == null) lutName else description(lutName, strength)
         val saved = withContext(Dispatchers.IO) { save(jpeg, name, takenMs, description) }
         onProgress(1f)
         return saved
@@ -110,12 +113,12 @@ class GalleryExporter @Inject constructor(@ApplicationContext private val contex
         raw: RawSettings,
         exif: ByteArray?,
         filename: String,
-        lut: Lut,
+        lut: Lut?,
         lutName: String,
         strength: Float,
         onProgress: (Float) -> Unit,
     ): Exported {
-        val description = description(lutName, strength) + rawNote(raw)
+        val description = (if (lut == null) lutName else description(lutName, strength)) + rawNote(raw)
         val jpeg = developRaw(decoded, raw, exif, lut, description, strength, onProgress)
         val takenMs = exif?.let(JpegMetadata::readExifSegment)?.let { it.dateTimeOriginal ?: it.dateTime }?.let(::exifMillis)
         val saved = withContext(Dispatchers.IO) { save(jpeg, displayName(filename, lutName), takenMs, description) }
@@ -224,14 +227,14 @@ class GalleryExporter @Inject constructor(@ApplicationContext private val contex
             }
 
         /**
-         * The developed JPEG from raw data, in memory: full-size render, LUT in bands, JPEG at
+         * The developed JPEG from raw data, in memory: full-size render, LUT (if any) in bands, JPEG at
          * [QUALITY], with [exif] and an XMP [description]. Pixels stay unrotated (Orientation is in [exif]).
          */
         suspend fun developRaw(
             decoded: DecodedNef,
             raw: RawSettings,
             exif: ByteArray?,
-            lut: Lut,
+            lut: Lut?,
             description: String,
             strength: Float,
             onProgress: (Float) -> Unit = {},
@@ -249,7 +252,7 @@ class GalleryExporter @Inject constructor(@ApplicationContext private val contex
                 throw ExportException.OutOfMemory(e)
             }
             try {
-                applyInBands(bitmap, LutApplier(lut), strength) { onProgress(0.5f + 0.35f * it) }
+                if (lut != null) applyInBands(bitmap, LutApplier(lut), strength) { onProgress(0.5f + 0.35f * it) }
                 val encoded = ByteArrayOutputStream(image.width * image.height / 2)
                 if (!bitmap.compress(Bitmap.CompressFormat.JPEG, QUALITY, encoded)) throw ExportException.WriteFailed()
                 onProgress(0.9f)

@@ -108,6 +108,41 @@ public object JpegMetadata {
     }
 
     /**
+     * The EXIF Orientation (1..8) of a JPEG or a TIFF-based raw file (NEF) from as much of its head
+     * as is loaded in [file], so the grid can turn a camera thumbnail upright without downloading
+     * the photo. 1 when the file has no Orientation tag; `null` when [file] isn't a JPEG or TIFF,
+     * or the bytes that hold the tag aren't loaded.
+     */
+    public fun orientation(file: SparseBytes): Int? = try {
+        val base = when {
+            file.size >= 2 && file.u8(0) == 0xFF && file.u8(1) == SOI -> exifTiffOffset(file)
+            else -> 0L
+        }
+        base?.let { Tiff.of(file, it) }?.let { t ->
+            t.ifd(t.firstIfd)[TAG_ORIENTATION]?.let(t::int)?.toInt()?.takeIf { it in 1..8 } ?: 1
+        }
+    } catch (_: TiffException) {
+        null
+    }
+
+    /** Where the TIFF inside a JPEG's EXIF APP1 starts, walking only the segment headers. */
+    private fun exifTiffOffset(file: SparseBytes): Long? {
+        var pos = 2L
+        while (pos + 4 <= file.size) {
+            if (file.u8(pos) != 0xFF) return null
+            val marker = file.u8(pos + 1)
+            if (marker == SOS || marker == EOI) return null
+            val length = (file.u8(pos + 2) shl 8) or file.u8(pos + 3)
+            if (length < 2) return null
+            if (marker == APP1 && length >= 8 && file.bytes(pos + 4, 6).contentEquals(EXIF_HEADER)) {
+                return pos + 10
+            }
+            pos += 2 + length
+        }
+        return null
+    }
+
+    /**
      * A copy of an EXIF APP1 segment with IFD1 (the embedded thumbnail) unlinked: IFD0's
      * next-IFD offset is set to 0. Nothing else moves, so every other tag, including a MakerNote
      * with internal offsets, stays valid. The old thumbnail bytes remain but are unreachable.

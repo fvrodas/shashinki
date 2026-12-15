@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -112,6 +113,9 @@ class PhotoLibrary(
     val paused: StateFlow<Boolean> = intervalRunning.distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, false)
 
     private val thumbs = ByteLru(maxBytes = THUMB_BYTES)
+
+    /** EXIF Orientation per photo key, read from each file's head for the grid. */
+    private val orientations = ConcurrentHashMap<String, Int>()
     private val originals = ByteLru(maxEntries = ORIGINALS)
     private val listLock = Mutex()
 
@@ -210,6 +214,27 @@ class PhotoLibrary(
         } ?: return null
         thumbs.put(photo.key, bytes)
         return bytes
+    }
+
+    /**
+     * [photo]'s EXIF Orientation (1..8), so its camera thumbnail can be turned upright. Read with
+     * one small GetPartialObject of the file's head ([ORIENTATION_HEAD]; the tag sits in the first
+     * few hundred bytes of a D70 JPEG or NEF) and kept for the session. 1 when the tag is missing,
+     * the camera can't read ranges, while paused, or if the read fails.
+     */
+    suspend fun orientation(photo: CardPhoto): Int {
+        orientations[photo.key]?.let { return it }
+        if (!photo.loaded || paused.value || !connected || !repository.canReadRanges || photo.size <= 0) return 1
+        val head = try {
+            repository.readRange(photo.handle, 0, minOf(ORIENTATION_HEAD, photo.size))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return 1
+        }
+        val value = JpegMetadata.orientation(SparseBytes(photo.size).also { it.add(0, head) }) ?: 1
+        orientations[photo.key] = value
+        return value
     }
 
     /** Whether [photo]'s original is already in memory. */
@@ -347,6 +372,7 @@ class PhotoLibrary(
             level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE -> {
                 originals.clear()
                 thumbs.clear()
+                orientations.clear()
             }
             level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> originals.retainOnly(editingKey)
         }
@@ -368,6 +394,7 @@ class PhotoLibrary(
             refreshWhenResumed = false
             listed = false
             thumbs.clear()
+            orientations.clear()
             originals.clear()
             editingKey = null
             _state.value = LibraryState.Idle
@@ -440,6 +467,9 @@ class PhotoLibrary(
     companion object {
         /** Thumbnails kept in memory: about 4 MB (a D70 thumbnail is ~5–10 KB). */
         const val THUMB_BYTES = 4L * 1024 * 1024
+
+        /** Bytes read from a file's head for its Orientation tag. */
+        const val ORIENTATION_HEAD = 4L * 1024
 
         /** Originals kept in memory (~3 MB each from a D70). */
         const val ORIGINALS = 3

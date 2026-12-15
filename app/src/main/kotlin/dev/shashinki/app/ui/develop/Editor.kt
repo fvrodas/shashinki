@@ -93,32 +93,43 @@ internal fun EditorPane(
     // Local while dragging, so the sliders don't wait for a round trip through the ViewModel.
     var strength by remember(lut.id) { mutableFloatStateOf(state.strength) }
     var raw by remember(state.photo?.key) { mutableStateOf(state.raw ?: RawSettings()) }
-    val tabs = EditorTab.entries.filter { !it.raw || state.raw != null }
+    // "Original" has no look, so no strength; a JPEG original has no adjustments at all.
+    val tabs = EditorTab.entries.filter { (!it.raw || state.raw != null) && !(it == EditorTab.STRENGTH && lut.isOriginal) }
     // Held in the ViewModel: portrait and landscape draw this pane from different branches, so local state would reset on rotation.
-    val shown = if (tab in tabs) tab else EditorTab.STRENGTH
+    val shown = if (tab in tabs) tab else tabs.firstOrNull()
+    val lutName = if (lut.isOriginal) stringResource(R.string.develop_original) else lut.name
     val controls: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth().testTag("editor-controls"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (tabs.size > 1) TabRow(tabs, shown, onTab)
-            ValueSlider(
-                tab = shown,
-                strength = strength,
-                raw = raw,
-                enabled = state.exporting == null && (shown != EditorTab.STRENGTH || state.graded != null),
-                onStrength = {
-                    strength = it
-                    actions.onStrength(it)
-                },
-                onRaw = {
-                    raw = it
-                    actions.onRaw(it)
-                },
-            )
-            BottomRow(lut.name, actions.onChangeLut, state.exporting, actions.onExport)
+            if (tabs.size > 1 && shown != null) TabRow(tabs, shown, onTab)
+            if (shown != null) {
+                ValueSlider(
+                    tab = shown,
+                    strength = strength,
+                    raw = raw,
+                    enabled = state.exporting == null && (shown != EditorTab.STRENGTH || state.graded != null),
+                    onStrength = {
+                        strength = it
+                        actions.onStrength(it)
+                    },
+                    onRaw = {
+                        raw = it
+                        actions.onRaw(it)
+                    },
+                )
+            } else {
+                Text(
+                    stringResource(R.string.develop_original_hint),
+                    style = Shashinki.type.sm,
+                    color = Shashinki.colors.muted,
+                    modifier = Modifier.testTag("editor-original-hint"),
+                )
+            }
+            BottomRow(lutName, actions.onChangeLut, state.exporting, actions.onExport)
         }
     }
     if (wide) {
         Row(modifier.padding(contentPadding).testTag("develop-editor"), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            Preview(state, strength, Modifier.weight(1.5f).fillMaxHeight())
+            Preview(state, strength, !lut.isOriginal, Modifier.weight(1.5f).fillMaxHeight())
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 EditorHeader(state, actions.onBack)
                 Spacer(Modifier.weight(1f))
@@ -128,7 +139,7 @@ internal fun EditorPane(
     } else {
         Column(modifier.padding(contentPadding).testTag("develop-editor"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             EditorHeader(state, actions.onBack)
-            Preview(state, strength, Modifier.weight(1f).fillMaxWidth())
+            Preview(state, strength, !lut.isOriginal, Modifier.weight(1f).fillMaxWidth())
             controls()
         }
     }
@@ -164,9 +175,9 @@ private fun EditorHeader(state: DevelopUiState, onBack: () -> Unit) {
     }
 }
 
-/** The photo, fitted in whatever room is left, with hold-to-compare and pinch-to-zoom. */
+/** The photo, fitted in whatever room is left, with pinch-to-zoom and (with a look, [compare]) hold-to-compare. */
 @Composable
-private fun Preview(state: DevelopUiState, strength: Float, modifier: Modifier) {
+private fun Preview(state: DevelopUiState, strength: Float, compare: Boolean, modifier: Modifier) {
     Box(modifier, contentAlignment = Alignment.Center) {
         val original = state.preview ?: return@Box
         var comparing by remember { mutableStateOf(false) }
@@ -178,9 +189,10 @@ private fun Preview(state: DevelopUiState, strength: Float, modifier: Modifier) 
                 .aspectRatio(original.width.toFloat() / original.height)
                 .clipToBounds()
                 .background(Shashinki.colors.surface)
-                .pointerInput(Unit) {
+                .pointerInput(compare) {
                     detectTapGestures(
                         onPress = {
+                            if (!compare) return@detectTapGestures
                             comparing = true
                             tryAwaitRelease()
                             comparing = false
@@ -221,12 +233,14 @@ private fun Preview(state: DevelopUiState, strength: Float, modifier: Modifier) 
                     modifier = layer.graphicsLayer { alpha = if (comparing) 0f else strength }.testTag("editor-graded"),
                 )
             }
-            val c = Shashinki.colors
-            Meta(
-                stringResource(if (comparing) R.string.develop_original else R.string.develop_hold_to_compare),
-                color = if (comparing) c.fg else c.muted,
-                modifier = Modifier.align(Alignment.BottomStart).padding(6.dp).background(c.bg.copy(alpha = 0.7f)).padding(horizontal = 4.dp),
-            )
+            if (compare) {
+                val c = Shashinki.colors
+                Meta(
+                    stringResource(if (comparing) R.string.develop_original else R.string.develop_hold_to_compare),
+                    color = if (comparing) c.fg else c.muted,
+                    modifier = Modifier.align(Alignment.BottomStart).padding(6.dp).background(c.bg.copy(alpha = 0.7f)).padding(horizontal = 4.dp),
+                )
+            }
         }
     }
 }

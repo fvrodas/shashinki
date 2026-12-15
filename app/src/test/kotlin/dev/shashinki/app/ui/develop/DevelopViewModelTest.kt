@@ -52,7 +52,7 @@ import kotlin.test.assertTrue
 /** Android can't decode on the JVM: "decoding" gives a grey 300×200 image, and images are counted, not drawn. */
 private class FakeDecoder : ImageDecoder {
     val rendered = java.util.Collections.synchronizedList(mutableListOf<PixelImage>())
-    override suspend fun thumbnail(bytes: ByteArray): ImageBitmap? = null
+    override suspend fun thumbnail(bytes: ByteArray, orientation: Int): ImageBitmap? = null
     override suspend fun preview(bytes: ByteArray, maxEdge: Int, orientation: Int): ImageBitmap? = null
     override suspend fun pixels(bytes: ByteArray, maxEdge: Int, orientation: Int): PixelImage =
         PixelImage(300, 200, IntArray(300 * 200) { 0xFF808080.toInt() })
@@ -76,6 +76,8 @@ internal class FakeSettingsStore(method: dev.shashinki.app.data.DevelopMethod = 
 /** Records exports instead of writing to the gallery. */
 internal class FakeExporter : PhotoExporter {
     val calls = java.util.Collections.synchronizedList(mutableListOf<Triple<String, String, Float>>())
+    /** Whether each export had a LUT. */
+    val hadLut = java.util.Collections.synchronizedList(mutableListOf<Boolean>())
     val rawCalls = java.util.Collections.synchronizedList(mutableListOf<dev.shashinki.develop.RawSettings>())
     var fail: Exception? = null
     override suspend fun exportRaw(
@@ -83,7 +85,7 @@ internal class FakeExporter : PhotoExporter {
         raw: dev.shashinki.develop.RawSettings,
         exif: ByteArray?,
         filename: String,
-        lut: Lut,
+        lut: Lut?,
         lutName: String,
         strength: Float,
         onProgress: (Float) -> Unit,
@@ -91,10 +93,11 @@ internal class FakeExporter : PhotoExporter {
         rawCalls += raw
         return Exported("content://media/2", "raw.jpg")
     }
-    override suspend fun export(original: ByteArray, filename: String, lut: Lut, lutName: String, strength: Float, onProgress: (Float) -> Unit): Exported {
+    override suspend fun export(original: ByteArray, filename: String, lut: Lut?, lutName: String, strength: Float, onProgress: (Float) -> Unit): Exported {
         onProgress(0.5f)
         fail?.let { throw it }
         calls += Triple(filename, lutName, strength)
+        hadLut += lut != null
         return Exported("content://media/1", "x.jpg")
     }
 }
@@ -360,6 +363,33 @@ class DevelopViewModelTest {
         assertIs<DevelopMessage.Exported>(message.await())
         assertEquals(listOf(Triple("DSC_0001.JPG", "Cine 800T", 0.6f)), exporter.calls)
         assertNull(await { it.exporting == null }.exporting)
+    }
+
+    @Test
+    fun `Original opens the editor on the photo as it is and exports it without a LUT`() = runBlocking<Unit> {
+        openPhoto()
+        vm.chooseLut(LutEntry.ORIGINAL)
+        val s = await { it.step == DevelopStep.EDITOR }
+        assertTrue(s.lut?.isOriginal == true)
+        assertNull(s.graded) // nothing to render: the editor shows the preview as is
+        val message = async(start = CoroutineStart.UNDISPATCHED) { withTimeout(5_000) { vm.messages.first() } }
+        vm.export()
+        assertIs<DevelopMessage.Exported>(message.await())
+        assertEquals(listOf(Triple("DSC_0001.JPG", "Original", 1f)), exporter.calls)
+        assertEquals(listOf(false), exporter.hadLut)
+    }
+
+    @Test
+    fun `Original survives process death`() = runBlocking<Unit> {
+        val jpeg = photos().first { it.kind == ObjectKind.JPEG }
+        val saved = SavedStateHandle(mapOf("develop.photo" to jpeg.key, "develop.lut" to LutEntry.ORIGINAL_ID))
+        val restored = DevelopViewModel(library, decoder, luts, exporter, scope, settings, saved)
+        try {
+            val s = withTimeout(5_000) { restored.state.first { it.step == DevelopStep.EDITOR } }
+            assertTrue(s.lut?.isOriginal == true)
+        } finally {
+            restored.viewModelScope.cancel()
+        }
     }
 
     @Test

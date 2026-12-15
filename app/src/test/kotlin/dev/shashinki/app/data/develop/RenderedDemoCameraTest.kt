@@ -40,6 +40,12 @@ class RenderedDemoCameraTest {
             assertEquals(Rational(fake.fNumber, 100), exif.fNumber)
             assertTrue(exif.hasThumbnail)
 
+            // The portrait scene is a vertical shot: stored sideways, with Orientation 6.
+            val tall = photos.first { it.filename == "DSC_0002.JPG" }
+            val tallBytes = cam.download(tall.handle, tall.size).toList().fold(ByteArray(0)) { acc, c -> acc + c.bytes }
+            assertEquals(6, JpegMetadata.readExif(tallBytes)?.orientation)
+            assertEquals(1, exif.orientation)
+
             val thumb = assertNotNull(cam.thumbnail(jpeg.handle))
             val t = assertNotNull(BitmapFactory.decodeByteArray(thumb, 0, thumb.size))
             assertEquals(160 to 120, t.width to t.height)

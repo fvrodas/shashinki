@@ -78,7 +78,7 @@ data class DevelopUiState(
     val exif: ExifData? = null,
     /** Film looks, then imported LUTs. */
     val luts: List<LutEntry> = emptyList(),
-    /** The LUT chosen in the picker (editor). */
+    /** The LUT chosen in the picker (editor); [LutEntry.ORIGINAL] for none. */
     val lut: LutEntry? = null,
     /** How strongly the LUT applies, 0..1. */
     val strength: Float = 1f,
@@ -152,7 +152,7 @@ class DevelopViewModel @Inject constructor(
     val state: StateFlow<DevelopUiState> = combine(library.state, library.paused, local, lutStore.luts) { lib, paused, l, luts ->
         DevelopUiState(
             lib, paused, l.step, l.photo, l.downloading, l.preview, l.exif, luts,
-            luts.firstOrNull { it.id == l.lutId }, l.strength, l.graded, l.exporting, l.raw, l.editorTab,
+            luts.firstOrNull { it.id == l.lutId } ?: LutEntry.ORIGINAL.takeIf { l.lutId == it.id }, l.strength, l.graded, l.exporting, l.raw, l.editorTab,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, DevelopUiState())
 
@@ -275,8 +275,11 @@ class DevelopViewModel @Inject constructor(
         viewModelScope.launch { library.refresh() }
     }
 
-    /** A grid thumbnail, from memory or the camera. */
-    suspend fun thumbnail(photo: CardPhoto): ImageBitmap? = library.thumbnail(photo)?.let { decoder.thumbnail(it) }
+    /** A grid thumbnail, from memory or the camera, turned upright like its photo. */
+    suspend fun thumbnail(photo: CardPhoto): ImageBitmap? {
+        val bytes = library.thumbnail(photo) ?: return null
+        return decoder.thumbnail(bytes, library.orientation(photo))
+    }
 
     /** The open photo at picker size, unchanged (the picker's "Original" tile). */
     fun originalPreview(): ImageBitmap? = pickerBase?.let(decoder::image)
@@ -299,7 +302,7 @@ class DevelopViewModel @Inject constructor(
         }
     }
 
-    /** Chooses a LUT for the open photo and moves to the editor at full strength. */
+    /** Chooses a LUT (or [LutEntry.ORIGINAL]) for the open photo and moves to the editor at full strength. */
     fun chooseLut(lut: LutEntry) {
         if (local.value.photo == null) return
         saved[KEY_LUT] = lut.id
@@ -334,7 +337,7 @@ class DevelopViewModel @Inject constructor(
         local.update { it.copy(exporting = 0f) }
         appScope.launch {
             try {
-                val lut = lutStore.load(lutId) ?: throw ExportException.WriteFailed()
+                val lut = if (lutId == LutEntry.ORIGINAL_ID) null else lutStore.load(lutId) ?: throw ExportException.WriteFailed()
                 val progress = { p: Float -> local.update { if (it.exporting != null) it.copy(exporting = p) else it } }
                 val result = if (rawSource != null && rawSettings != null) {
                     exporter.exportRaw(rawSource, rawSettings, exifSegment, photo.filename, lut, name, l.strength, progress)
@@ -405,7 +408,7 @@ class DevelopViewModel @Inject constructor(
         base = pixels
         pickerBase = pixels.scaledTo(PICKER_EDGE)
         val preview = decoder.image(pixels)
-        val lutId = saved.get<String>(KEY_LUT)?.takeIf { id -> lutStore.luts.value.any { it.id == id } }
+        val lutId = savedLut()
         local.update {
             it.copy(
                 step = if (lutId != null) DevelopStep.EDITOR else DevelopStep.PICKER,
@@ -416,9 +419,14 @@ class DevelopViewModel @Inject constructor(
         return true
     }
 
-    /** Renders [base] through the LUT at full strength, once per LUT. */
+    /** A LUT chosen before process death, if it still exists. */
+    private fun savedLut(): String? =
+        saved.get<String>(KEY_LUT)?.takeIf { id -> id == LutEntry.ORIGINAL_ID || lutStore.luts.value.any { it.id == id } }
+
+    /** Renders [base] through the LUT at full strength, once per LUT. "Original" has nothing to render: the preview is shown as is. */
     private fun grade(lutId: String) {
         gradeJob?.cancel()
+        if (lutId == LutEntry.ORIGINAL_ID) return
         gradeJob = viewModelScope.launch {
             val src = base ?: return@launch
             val table = lutStore.load(lutId) ?: return@launch
@@ -458,7 +466,7 @@ class DevelopViewModel @Inject constructor(
         pickerBase = pixels?.scaledTo(PICKER_EDGE)
         val preview = pixels?.let(decoder::image)
         // A LUT chosen before process death reopens the editor.
-        val lutId = saved.get<String>(KEY_LUT)?.takeIf { id -> lutStore.luts.value.any { it.id == id } }
+        val lutId = savedLut()
         val strength = saved.get<Float>(KEY_STRENGTH)?.takeIf { lutId != null } ?: 1f
         local.update {
             it.copy(

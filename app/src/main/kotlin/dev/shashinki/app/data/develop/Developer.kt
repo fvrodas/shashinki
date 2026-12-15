@@ -15,8 +15,11 @@ import javax.inject.Inject
  * JVM without Android's decoder.
  */
 interface ImageDecoder {
-    /** A thumbnail as sent by the camera, decoded as is. `null` if it isn't an image. */
-    suspend fun thumbnail(bytes: ByteArray): ImageBitmap?
+    /**
+     * A thumbnail as sent by the camera, turned upright from its photo's EXIF [orientation]
+     * (1..8). `null` if it isn't an image.
+     */
+    suspend fun thumbnail(bytes: ByteArray, orientation: Int = 1): ImageBitmap?
 
     /**
      * A preview of an original, downsampled so its long edge is at most [maxEdge] and turned
@@ -33,8 +36,8 @@ interface ImageDecoder {
 
 /** [ImageDecoder] over [BitmapFactory]; decoding runs on [Dispatchers.Default]. */
 class AndroidImageDecoder @Inject constructor() : ImageDecoder {
-    override suspend fun thumbnail(bytes: ByteArray): ImageBitmap? = withContext(Dispatchers.Default) {
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+    override suspend fun thumbnail(bytes: ByteArray, orientation: Int): ImageBitmap? = withContext(Dispatchers.Default) {
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.let { upright(it, orientation) }?.asImageBitmap()
     }
 
     override suspend fun preview(bytes: ByteArray, maxEdge: Int, orientation: Int): ImageBitmap? =

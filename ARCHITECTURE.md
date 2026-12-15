@@ -119,7 +119,7 @@ Tests (JVM) are in `ptp-core/src/test/kotlin/dev/shashinki/ptp/{CodecTest,Sessio
 | `NefRaw.kt` | `NefRaw.decode(nef)` → `DecodedNef` (raw data + colour meta); rejects decodes with over 1% out-of-curve samples |
 | `TiffWriter.kt` | Writes TIFFs in either byte order (blobs and IFDs in call order); used by `NefExif` and the demo camera's NEFs |
 | `NefLayout.kt` | `NefLayout.parse`: a NEF's thumbnail, embedded JPEG preview (size from its SOF), raw strip (compression, bits, CFA) and Nikon MakerNote fields; returns `NeedMore(offset, length)` until it has what it needs |
-| `JpegMetadata.kt` | JPEG segments: read `ExifData`, unlink the EXIF thumbnail, build EXIF and XMP APP1 segments, `splice` (D45) |
+| `JpegMetadata.kt` | JPEG segments: read `ExifData`, read Orientation from a JPEG's or NEF's head (`orientation`), unlink the EXIF thumbnail, build EXIF and XMP APP1 segments, `splice` (D45) |
 
 Tests (JVM): `develop-core/src/test/kotlin/dev/shashinki/develop/{CubeParserTest,LutApplierTest,FilmLooksTest,JpegMetadataTest,NefLayoutTest}.kt`.
 Test fixtures (`src/testFixtures`, shared with the app's tests): `TiffWriter` and `TestNef`, a synthetic D70-shaped NEF.
@@ -166,15 +166,15 @@ capture confirmed through split interrupt packets. `AndroidUsbIo`, permission an
 | `ui/shoot/PresetsSheet.kt`, `ui/shoot/PresetsViewModel.kt` | Presets sheet (save form, saved and built-in lists, in-place delete confirm) |
 | `data/DemoCamera.kt` | Seam for the demo camera (`FakeCamera` factory); the app binds `RenderedDemoCamera` in `DemoModule` |
 | `data/develop/CardPhoto.kt` | A Develop grid tile; NEF+JPEG pairing; lone NEFs developed from their embedded preview (`fromPreview`, D47); placeholders while details load (L1) |
-| `data/develop/PhotoLibrary.kt`, `data/develop/ByteLru.kt` | Card listing, thumbnails and originals in memory only (D44), paused during interval runs (D41), trimmed on `onTrimMemory`, dropped on disconnect |
-| `data/develop/RenderedDemoCamera.kt` | Demo card of rendered photos (Canvas → JPEG in memory) with D70-like EXIF and thumbnails |
-| `data/develop/Developer.kt` | `ImageDecoder` seam and `AndroidImageDecoder` (subsampled, upright previews; thumbnails) |
+| `data/develop/PhotoLibrary.kt`, `data/develop/ByteLru.kt` | Card listing, thumbnails and originals in memory only (D44), paused during interval runs (D41), trimmed on `onTrimMemory`, dropped on disconnect; each photo's EXIF Orientation from one 4 KB GetPartialObject of its head, so grid thumbnails show upright |
+| `data/develop/RenderedDemoCamera.kt` | Demo card of rendered photos (Canvas → JPEG in memory) with D70-like EXIF and thumbnails; the portrait scene is a vertical shot (stored sideways, Orientation 6) |
+| `data/develop/Developer.kt` | `ImageDecoder` seam and `AndroidImageDecoder` (subsampled, upright previews; thumbnails turned upright from the photo's Orientation) |
 | `data/develop/LutStore.kt` | `LutStore` / `DataStoreLuts`: film looks first, then imported `.cube` files (validated, de-duplicated by SHA-256) in `filesDir/luts` with a JSON index in DataStore; parsed tables cached (~32 MB); `importSources(uris)` |
 | `data/develop/PixelImage.kt` | `PixelImage` (ARGB pixels + size, box downscale, `oriented`), `RawRendering` (raw development in parallel row bands) and `LutRendering` (LUT in parallel row bands on `Dispatchers.Default`) |
 | `ui/develop/DevelopTab.kt`, `ui/develop/DevelopViewModel.kt` | Develop tab (`DevelopActions` callbacks): card grid (badges, states, paused note, pull to refresh), download overlay, photo pane; steps Library → Picker → Editor with Back |
 | `data/develop/GalleryExporter.kt` | `PhotoExporter` / `GalleryExporter`: full-size decode, LUT in 256-row bands, JPEG 95, EXIF spliced (thumbnail unlinked) + XMP look note, streamed into MediaStore `Pictures/Shashinki` (`IS_PENDING`, `DATE_TAKEN` from EXIF); legacy file + insert on Android 8–9; `ExportException.*` |
 | `ui/develop/Editor.kt` | Editor, fixed (no scrolling): compact header, the preview filling the free space (graded over the original at `alpha = strength`, D42; hold to compare, pinch zoom), a tab row choosing what the one slider adjusts (Strength; Exposure, Warmth, Highlights for raw sources; the tab is ViewModel state so it survives rotation), the slider with value and Reset, and a row with the look (tap to change) and Export; beside the photo on wide windows |
-| `ui/develop/LutPicker.kt` | LUT picker: Original, film looks and imports rendered on the open photo (256 px, at most 2 renders at once), Import tile (system file picker), long-press delete with a confirm sheet |
+| `ui/develop/LutPicker.kt` | LUT picker: Original (no look: opens the editor without a LUT; a JPEG source exports its bytes unchanged, a raw source keeps its raw adjustments), film looks and imports rendered on the open photo (256 px, at most 2 renders at once), Import tile (system file picker), long-press delete with a confirm sheet |
 | `res/mipmap-anydpi/ic_launcher*.xml`, `res/drawable/ic_launcher_*.xml` | Adaptive icon (lens aperture on amber) with a themed monochrome layer |
 
 Tests (81): repository, controller, journal and ViewModel tests on the JVM with `FakeCameraLink` (real `NikonCamera` + `FakeCamera`,

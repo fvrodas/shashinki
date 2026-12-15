@@ -56,9 +56,11 @@ class DevelopTabTest {
         onDeleteLut = { deleted += it },
         onStrength = { strengths += it },
         onChangeLut = { changes++ },
+        onExport = { exports++ },
     )
     private val strengths = mutableListOf<Float>()
     private var changes = 0
+    private var exports = 0
 
     private fun show(state: DevelopUiState, wide: Boolean = false) = rule.setContent {
         ShashinkiTheme {
@@ -133,9 +135,9 @@ class DevelopTabTest {
     @Test
     fun `the picker offers the original, each look and an import tile`() {
         show(DevelopUiState(LibraryState.Ready(listOf(jpeg)), step = DevelopStep.PICKER, photo = jpeg, luts = looks))
-        rule.onNodeWithTag("lut-original").assertIsDisplayed()
+        rule.onNodeWithTag("lut-original").performClick()
         rule.onNodeWithTag("lut-Silver 400").performClick()
-        assertEquals(listOf(looks[1]), chosen)
+        assertEquals(listOf(LutEntry.ORIGINAL, looks[1]), chosen)
         rule.onNodeWithTag("develop-photo").performScrollToNode(hasTestTag("lut-import"))
         rule.onNodeWithTag("lut-import").performClick()
         assertEquals(1, imports)
@@ -220,5 +222,32 @@ class DevelopTabTest {
         rule.onNodeWithTag("editor-tab-STRENGTH").assertDoesNotExist()
         rule.onNodeWithTag("editor-slider").assertExists()
         rule.onNodeWithTag("editor-export").assertIsDisplayed()
+    }
+
+    @Test
+    fun `Original on a JPEG shows the photo with no slider, and exports`() {
+        val image = ImageBitmap(30, 20)
+        show(DevelopUiState(LibraryState.Ready(listOf(jpeg)), step = DevelopStep.EDITOR, photo = jpeg, luts = looks, lut = LutEntry.ORIGINAL, preview = image))
+        rule.onNodeWithTag("editor-preview").assertIsDisplayed()
+        rule.onNodeWithText("Hold to compare", substring = true, ignoreCase = true).assertDoesNotExist()
+        rule.onNodeWithTag("editor-slider").assertDoesNotExist()
+        rule.onNodeWithTag("editor-original-hint").assertIsDisplayed()
+        rule.onNodeWithText("Original").assertIsDisplayed()
+        rule.onNodeWithTag("editor-export").performClick()
+        assertEquals(1, exports)
+    }
+
+    @Test
+    fun `Original on a raw source keeps the raw adjustments but not Strength`() {
+        val image = ImageBitmap(30, 20)
+        show(
+            DevelopUiState(
+                LibraryState.Ready(listOf(raw)), step = DevelopStep.EDITOR, photo = raw, luts = looks, lut = LutEntry.ORIGINAL,
+                preview = image, raw = dev.shashinki.develop.RawSettings(),
+            ),
+        )
+        rule.onNodeWithTag("editor-tab-STRENGTH").assertDoesNotExist()
+        rule.onNodeWithTag("editor-tab-EXPOSURE").assertIsSelected()
+        rule.onNodeWithTag("editor-exposure").assertExists()
     }
 }
