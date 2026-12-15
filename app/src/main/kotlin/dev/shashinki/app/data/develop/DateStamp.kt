@@ -60,8 +60,11 @@ data class DateStamp(
     val format: StampFormat = StampFormat.YMD_TIME,
 )
 
-/** A stamp to print on one photo: its text and corner. */
-data class Stamp(val text: String, val position: StampPosition)
+/**
+ * A stamp to print on one photo: its text and corner, and the photo's EXIF [orientation] (1..8).
+ * On a portrait photo (5..8) the corner is one of the camera's landscape frame, as with a film date back.
+ */
+data class Stamp(val text: String, val position: StampPosition, val orientation: Int = 1)
 
 /**
  * Draws a [Stamp] in DSEG14 with a soft glow, like the LEDs of a film camera's date back. Sizes
@@ -81,8 +84,22 @@ object StampPainter {
     fun typeface(context: Context): Typeface =
         runCatching { ResourcesCompat.getFont(context, R.font.dseg14_classic_regular) }.getOrNull() ?: Typeface.MONOSPACE
 
-    /** Draws [stamp] on [canvas], whose upright drawing area is [width] × [height]. */
-    fun draw(canvas: Canvas, width: Float, height: Float, stamp: Stamp, typeface: Typeface) {
+    /**
+     * Draws [stamp] on [canvas], whose upright drawing area is [width] × [height]. On a portrait photo
+     * (EXIF [orientation] 5..8) the stamp's corner is one of the camera's landscape frame and the text
+     * turns 90° with the photo, the way a film camera's date back prints it.
+     */
+    fun draw(canvas: Canvas, width: Float, height: Float, stamp: Stamp, typeface: Typeface, orientation: Int = stamp.orientation) {
+        if (orientation !in 5..8) return drawLevel(canvas, width, height, stamp, typeface)
+        // Landscape frame → upright: a pure rotation (the mirrored 5 and 7 turn like 8 and 6), so the text isn't mirrored.
+        val turn = if (orientation == 6 || orientation == 7) 6 else 8
+        val toUpright = Matrix().apply { setValues(storedToUpright(turn, height, width)) }
+        // The corner is one of the landscape frame: the stamp sits where it would on a landscape shot and turns with the photo.
+        canvas.withMatrix(toUpright) { drawLevel(this, height, width, stamp, typeface) }
+    }
+
+    /** Draws [stamp] level in a [width] × [height] area. */
+    private fun drawLevel(canvas: Canvas, width: Float, height: Float, stamp: Stamp, typeface: Typeface) {
         val short = minOf(width, height)
         val margin = short * MARGIN
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -103,7 +120,7 @@ object StampPainter {
 
     /**
      * Draws [stamp] on a stored (unrotated) image of [width] × [height] whose EXIF [orientation]
-     * turns it upright, so the text reads correctly once the gallery applies the Orientation tag.
+     * turns it upright, so the stamp shows as [draw] places it once the gallery applies the Orientation tag.
      */
     fun drawStored(canvas: Canvas, width: Int, height: Int, orientation: Int, stamp: Stamp, typeface: Typeface) {
         val swapped = orientation in 5..8
@@ -111,7 +128,7 @@ object StampPainter {
         val uprightH = if (swapped) width else height
         val toDisplay = Matrix().apply { setValues(storedToUpright(orientation, width.toFloat(), height.toFloat())) }
         val toStored = Matrix().also { toDisplay.invert(it) }
-        canvas.withMatrix(toStored) { draw(this, uprightW.toFloat(), uprightH.toFloat(), stamp, typeface) }
+        canvas.withMatrix(toStored) { draw(this, uprightW.toFloat(), uprightH.toFloat(), stamp, typeface, orientation) }
     }
 
     /**

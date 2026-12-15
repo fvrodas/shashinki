@@ -512,7 +512,7 @@ class DevelopViewModel @Inject constructor(
             val time = (exif?.dateTimeOriginal ?: exif?.dateTime)?.let(::exifDateTime)
                 ?: photo.captured?.let { runCatching { LocalDateTime.of(it.year, it.month, it.day, it.hour, it.minute, it.second) }.getOrNull() }
                 ?: return null
-            return Stamp(setting.format.format(time), setting.position)
+            return Stamp(setting.format.format(time), setting.position, exif?.orientation ?: 1)
         }
 
         /** Long edge of the editor preview. */

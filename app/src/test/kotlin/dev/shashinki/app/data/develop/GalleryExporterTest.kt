@@ -116,7 +116,7 @@ class GalleryExporterTest {
     }
 
     @Test
-    fun `a bottom-right stamp on an Orientation 6 photo lands top right in the stored pixels`() = runBlocking<Unit> {
+    fun `a portrait photo's stamp sits where it would on a landscape shot`() = runBlocking<Unit> {
         val original = fixture() // 600 × 400 stored, Orientation 6: upright it is 400 × 600
         val typeface = StampPainter.typeface(context)
         val plain = GalleryExporter.develop(original, null, "Original", 1f)
@@ -132,9 +132,10 @@ class GalleryExporterTest {
             }
             return sum.toDouble() / ((x1 - x0) * (y1 - y0) * 3)
         }
-        // Upright bottom right (x near 400, y near 600) is stored at x near 600, y near 0.
-        assertTrue(diff(555, 10, 595, 180) > 4.0, "stamp region ${diff(555, 10, 595, 180)}")
-        assertTrue(diff(10, 220, 60, 390) < 1.0, "far corner ${diff(10, 220, 60, 390)}")
+        // Bottom right of the stored (sensor) frame, level there, as on a landscape shot; it turns 90° with the photo upright.
+        assertTrue(diff(440, 360, 580, 380) > 4.0, "stamp region ${diff(440, 360, 580, 380)}")
+        assertTrue(diff(440, 18, 580, 36) < 1.0, "upright bottom right ${diff(440, 18, 580, 36)}")
+        assertTrue(diff(10, 10, 160, 60) < 1.0, "far corner ${diff(10, 10, 160, 60)}")
         assertEquals(6, JpegMetadata.readExif(stamped)?.orientation)
     }
 
