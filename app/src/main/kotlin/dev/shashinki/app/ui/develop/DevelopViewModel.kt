@@ -96,6 +96,8 @@ data class DevelopUiState(
     val editorTab: EditorTab = EditorTab.STRENGTH,
     /** The date stamp the editor previews and the export prints, if enabled in Settings and the photo has a date. */
     val stamp: Stamp? = null,
+    /** The photo was opened right after it was shot (D49): Back from the picker returns to the Control tab. */
+    val fromShot: Boolean = false,
 )
 
 /** One-off messages for the snackbar. */
@@ -119,6 +121,12 @@ sealed interface DevelopMessage {
 
     /** The raw data couldn't be decoded; the camera preview is used instead. */
     data class RawFallback(val error: Throwable) : DevelopMessage
+
+    /** A new shot didn't reach the grid in time to be opened (D49). */
+    data object ShotNotFound : DevelopMessage
+
+    /** A new shot arrived during an export, so it wasn't opened; the snackbar offers to open it. */
+    data class NewShot(val handle: Long) : DevelopMessage
 }
 
 /**
@@ -149,6 +157,7 @@ class DevelopViewModel @Inject constructor(
         val exporting: Float? = null,
         val raw: RawSettings? = null,
         val editorTab: EditorTab = EditorTab.STRENGTH,
+        val fromShot: Boolean = false,
     )
 
     private val local = MutableStateFlow(Local())
@@ -159,11 +168,12 @@ class DevelopViewModel @Inject constructor(
         DevelopUiState(
             lib, paused, l.step, l.photo, l.downloading, l.preview, l.exif, luts,
             luts.firstOrNull { it.id == l.lutId } ?: LutEntry.ORIGINAL.takeIf { l.lutId == it.id }, l.strength, l.graded, l.exporting, l.raw, l.editorTab,
-            stamp(s.dateStamp, l.photo, l.exif),
+            stamp(s.dateStamp, l.photo, l.exif), l.fromShot,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, DevelopUiState())
 
     private var downloadJob: Job? = null
+    private var shotJob: Job? = null
     private var gradeJob: Job? = null
     private var rawJob: Job? = null
 
@@ -197,7 +207,7 @@ class DevelopViewModel @Inject constructor(
         saved.get<String>(KEY_PHOTO)?.let { key ->
             viewModelScope.launch {
                 val ready = library.state.filterIsInstance<LibraryState.Ready>().first()
-                ready.photos.firstOrNull { it.key == key }?.let(::select)
+                ready.photos.firstOrNull { it.key == key }?.let { select(it, fromShot = saved.get<Boolean>(KEY_FROM_SHOT) == true) }
             }
         }
     }
@@ -206,15 +216,43 @@ class DevelopViewModel @Inject constructor(
      * Opens [photo]: downloads its original (or takes it from memory) and shows the picker. With
      * the raw method chosen in Settings, a photo with raw data is developed from it (stage B).
      */
-    fun select(photo: CardPhoto) {
+    fun select(photo: CardPhoto) = select(photo, fromShot = false)
+
+    /**
+     * Opens a photo the camera just added ([handle] from ObjectAdded) in the LUT picker, once its
+     * tile is read (D49). Whatever photo was open is closed, unless an export runs: then the shot
+     * is only offered ([DevelopMessage.NewShot]). A newer shot replaces one still being looked up.
+     */
+    fun openCaptured(handle: Long) {
+        shotJob?.cancel()
+        val exporting = local.value.exporting != null
+        if (!exporting && local.value.photo?.let { it.handle == handle || it.rawHandle == handle } != true) closePhoto()
+        shotJob = viewModelScope.launch {
+            val waitForRaw = settings.settings.value.developMethod == DevelopMethod.RAW
+            val photo = library.awaitPhoto(handle, waitForRaw)
+            when {
+                photo == null -> _messages.tryEmit(DevelopMessage.ShotNotFound)
+                local.value.exporting != null -> _messages.tryEmit(DevelopMessage.NewShot(handle))
+                local.value.photo?.key == photo.key && local.value.step != DevelopStep.LIBRARY -> local.update { it.copy(fromShot = true) }
+                local.value.downloading?.photo?.key == photo.key -> Unit
+                else -> {
+                    if (local.value.step != DevelopStep.LIBRARY) closePhoto()
+                    select(photo, fromShot = true)
+                }
+            }
+        }
+    }
+
+    private fun select(photo: CardPhoto, fromShot: Boolean) {
         if (!photo.developable) {
             _messages.tryEmit(DevelopMessage.RawOnly)
             return
         }
         val useRaw = settings.settings.value.developMethod == DevelopMethod.RAW && photo.hasRaw
         downloadJob?.cancel()
+        if (fromShot) saved[KEY_FROM_SHOT] = true else saved.remove<Boolean>(KEY_FROM_SHOT)
         downloadJob = viewModelScope.launch {
-            local.update { it.copy(downloading = DownloadUi(photo, 0f)) }
+            local.update { it.copy(downloading = DownloadUi(photo, 0f), fromShot = fromShot) }
             try {
                 var opened = false
                 if (useRaw) {
@@ -499,6 +537,7 @@ class DevelopViewModel @Inject constructor(
         saved.remove<String>(KEY_PHOTO)
         saved.remove<String>(KEY_LUT)
         saved.remove<Float>(KEY_STRENGTH)
+        saved.remove<Boolean>(KEY_FROM_SHOT)
         local.value = Local()
     }
 
@@ -529,5 +568,6 @@ class DevelopViewModel @Inject constructor(
         private const val KEY_PHOTO = "develop.photo"
         private const val KEY_LUT = "develop.lut"
         private const val KEY_STRENGTH = "develop.strength"
+        private const val KEY_FROM_SHOT = "develop.fromShot"
     }
 }

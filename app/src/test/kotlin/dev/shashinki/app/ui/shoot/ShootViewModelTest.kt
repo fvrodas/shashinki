@@ -3,6 +3,7 @@ package dev.shashinki.app.ui.shoot
 import dev.shashinki.app.data.CameraRepository
 import dev.shashinki.app.data.CameraState
 import dev.shashinki.app.data.FakeCameraLink
+import dev.shashinki.app.data.OpenAfterShot
 import dev.shashinki.app.data.ShotJournal
 import dev.shashinki.app.data.ShotSource
 import dev.shashinki.app.data.ShotStatus
@@ -40,6 +41,7 @@ class ShootViewModelTest {
     private lateinit var vm: ShootViewModel
     private var shotFeedbacks = 0
     private val journal = ShotJournal { 1_000L }
+    private val settings = dev.shashinki.app.ui.develop.FakeSettingsStore()
 
     @Before
     fun setUp() = runBlocking {
@@ -47,7 +49,7 @@ class ShootViewModelTest {
         val repo = CameraRepository(link, testCameraConfig, scope)
         withTimeout(5_000) { repo.state.first { it is CameraState.Connected && it.exposure != null } }
         val feedback = dev.shashinki.app.data.ShotFeedback { shotFeedbacks++ }
-        vm = ShootViewModel(repo, dev.shashinki.app.data.IntervalController(repo, dev.shashinki.ptp.MonotonicClock.System, feedback), feedback, journal)
+        vm = ShootViewModel(repo, dev.shashinki.app.data.IntervalController(repo, dev.shashinki.ptp.MonotonicClock.System, feedback), feedback, settings, journal)
         scope.launch { vm.state.collect {} } // keep the WhileSubscribed state hot
         withTimeout(5_000) { vm.state.first { it.exposure != null } }
         Unit
@@ -114,5 +116,54 @@ class ShootViewModelTest {
         assertEquals(listOf(ShotStatus.FAILED, ShotStatus.OK), entries.map { it.status })
         assertTrue(entries.all { it.source == ShotSource.SINGLE })
         assertEquals("f/8 · 1/250 · ISO 200", entries.last().exposure)
+    }
+
+    @Test
+    fun shotsOpenInTheDarkRoomPerTheSetting() = runBlocking<Unit> {
+        val opened = mutableListOf<Long>()
+        val job = scope.launch { vm.openInDarkRoom.collect { opened += it } }
+        suspend fun shoot(): Long {
+            onMain { vm.capture() }
+            val m = withTimeout(5_000) { vm.messages.first { it is ShootMessage.Captured } }
+            return (m as ShootMessage.Captured).result.objectHandle!!
+        }
+        suspend fun settle() = kotlinx.coroutines.delay(200)
+
+        // Off: nothing opens.
+        shoot()
+        fake.pressShutter()
+        settle()
+        assertEquals(emptyList(), opened)
+
+        // App: the app's shots only.
+        settings.setOpenAfterShot(OpenAfterShot.APP)
+        val shot = shoot()
+        withTimeout(5_000) { while (opened.size < 1) kotlinx.coroutines.delay(10) }
+        assertEquals(listOf(shot), opened)
+        kotlinx.coroutines.delay(CameraRepository.APP_SHOT_GRACE_MS + 100)
+        fake.pressShutter()
+        settle()
+        assertEquals(1, opened.size)
+
+        // App + body: the body's shutter button too.
+        settings.setOpenAfterShot(OpenAfterShot.APP_AND_CAMERA)
+        val body = fake.pressShutter()
+        withTimeout(5_000) { while (opened.size < 2) kotlinx.coroutines.delay(10) }
+        assertEquals(body, opened.last())
+        job.cancel()
+    }
+
+    @Test
+    fun unconfirmedShotsDoNotOpen() = runBlocking<Unit> {
+        settings.setOpenAfterShot(OpenAfterShot.APP_AND_CAMERA)
+        val opened = mutableListOf<Long>()
+        val job = scope.launch { vm.openInDarkRoom.collect { opened += it } }
+        fake.noEvents = true
+        onMain { vm.capture() }
+        val m = withTimeout(5_000) { vm.messages.first() }
+        assertTrue(m is ShootMessage.Captured && !m.result.confirmed)
+        kotlinx.coroutines.delay(200)
+        assertEquals(emptyList(), opened)
+        job.cancel()
     }
 }

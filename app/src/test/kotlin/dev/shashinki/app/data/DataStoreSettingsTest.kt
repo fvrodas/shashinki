@@ -33,5 +33,8 @@ class DataStoreSettingsTest {
         assertEquals(DevelopMethod.PREVIEW, s.developMethod)
         store.setDevelopMethod(DevelopMethod.RAW)
         withTimeout(5_000) { store.settings.first { it.developMethod == DevelopMethod.RAW } }
+        assertEquals(OpenAfterShot.OFF, s.openAfterShot)
+        store.setOpenAfterShot(OpenAfterShot.APP_AND_CAMERA)
+        withTimeout(5_000) { store.settings.first { it.openAfterShot == OpenAfterShot.APP_AND_CAMERA } }
     }
 }

@@ -8,6 +8,9 @@ import dev.shashinki.app.data.CameraRepository
 import dev.shashinki.app.data.CameraState
 import dev.shashinki.app.data.IntervalController
 import dev.shashinki.app.data.JournalEntry
+import dev.shashinki.app.data.OpenAfterShot
+import dev.shashinki.app.data.Settings
+import dev.shashinki.app.data.SettingsStore
 import dev.shashinki.app.data.ShotFeedback
 import dev.shashinki.app.data.ShotJournal
 import dev.shashinki.app.data.ShotSource
@@ -63,6 +66,7 @@ class ShootViewModel @Inject constructor(
     private val repository: CameraRepository,
     private val interval: IntervalController,
     private val feedback: ShotFeedback,
+    private val settings: SettingsStore,
     private val journal: ShotJournal = ShotJournal(),
 ) : ViewModel() {
     private val pending = MutableStateFlow<Map<Kind, Long>>(emptyMap())
@@ -71,6 +75,23 @@ class ShootViewModel @Inject constructor(
     private val _messages = Channel<ShootMessage>(Channel.BUFFERED)
 
     val messages: Flow<ShootMessage> = _messages.receiveAsFlow()
+
+    // Conflated: in a burst only the latest shot matters. Apart from [messages], so a snackbar on
+    // screen doesn't hold it back.
+    private val _openShots = Channel<Long>(Channel.CONFLATED)
+
+    /** Handles of new single shots to open in the Dark Room's LUT picker, per [Settings.openAfterShot] (D49). */
+    val openInDarkRoom: Flow<Long> = _openShots.receiveAsFlow()
+
+    init {
+        viewModelScope.launch {
+            repository.bodyShots.collect { handle ->
+                if (settings.settings.value.openAfterShot == OpenAfterShot.APP_AND_CAMERA && !interval.isRunning) {
+                    _openShots.trySend(handle)
+                }
+            }
+        }
+    }
 
     val state: StateFlow<ShootUiState> =
         combine(repository.state, pending, apertureHint, interval.progress, journal.entries) { camera, pending, hint, run, shots ->
@@ -123,6 +144,7 @@ class ShootViewModel @Inject constructor(
                 feedback.onShot()
                 val status = if (result.confirmed) ShotStatus.OK else ShotStatus.UNCONFIRMED
                 journal.record(ShotSource.SINGLE, 0, status, state.value.exposure)
+                if (settings.settings.value.openAfterShot != OpenAfterShot.OFF) result.objectHandle?.let(_openShots::trySend)
                 _messages.send(ShootMessage.Captured(result))
             }
         }

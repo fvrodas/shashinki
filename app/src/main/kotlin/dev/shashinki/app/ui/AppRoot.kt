@@ -45,11 +45,13 @@ import dev.shashinki.app.data.develop.ImportSummary
 import dev.shashinki.app.data.develop.importSources
 import dev.shashinki.app.ui.develop.DevelopActions
 import dev.shashinki.app.ui.develop.DevelopMessage
+import dev.shashinki.app.ui.develop.DevelopStep
 import dev.shashinki.develop.CubeException
 import dev.shashinki.app.ui.develop.DevelopTab
 import dev.shashinki.app.ui.develop.DevelopViewModel
 import dev.shashinki.app.ui.shoot.ShootMessage
 import dev.shashinki.app.ui.shoot.ShootScreen
+import dev.shashinki.app.ui.shoot.ShootTab
 import dev.shashinki.app.ui.shoot.ShootViewModel
 
 /** Picks the screen from the connection state: Shoot while connected, Connect otherwise. */
@@ -78,6 +80,7 @@ private fun ShootRoute(
     val interval by intervalVm.state.collectAsStateWithLifecycle()
     val presets by presetsVm.state.collectAsStateWithLifecycle()
     var showPresets by rememberSaveable { mutableStateOf(false) }
+    var tab by rememberSaveable { mutableStateOf(ShootTab.CONTROL) }
     LaunchedEffect(interval.fields) { presetsVm.setPlanFields(interval.fields) }
     val settings by settingsVm.settings.collectAsStateWithLifecycle()
     val details by settingsVm.details.collectAsStateWithLifecycle()
@@ -98,6 +101,7 @@ private fun ShootRoute(
             onLoadDetails = settingsVm::loadDetails,
             onDevelopMethod = settingsVm::setDevelopMethod,
             onDateStamp = settingsVm::setDateStamp,
+            onOpenAfterShot = settingsVm::setOpenAfterShot,
             onDisconnect = viewModel::disconnect,
             intervalRunning = state.intervalRunning,
             intervalDone = state.intervalDone,
@@ -128,12 +132,31 @@ private fun ShootRoute(
             if (m is DevelopMessage.Exported) {
                 val result = snackbar.showSnackbar(developText(m), actionLabel = openLabel, duration = SnackbarDuration.Long)
                 if (result == SnackbarResult.ActionPerformed) openImage(context, m.result.uri.toUri())
+            } else if (m is DevelopMessage.NewShot) {
+                val result = snackbar.showSnackbar(developText(m), actionLabel = openLabel, duration = SnackbarDuration.Long)
+                if (result == SnackbarResult.ActionPerformed) {
+                    tab = ShootTab.DEVELOP
+                    developVm.openCaptured(m.handle)
+                }
             } else {
                 snackbar.showSnackbar(developText(m))
             }
         }
     }
     val develop by developVm.state.collectAsStateWithLifecycle()
+    // A new single shot opens in the Dark Room's LUT picker when Settings say so (D49).
+    LaunchedEffect(viewModel) {
+        viewModel.openInDarkRoom.collect { handle ->
+            tab = ShootTab.DEVELOP
+            developVm.openCaptured(handle)
+        }
+    }
+    // Back from the picker of a photo opened after a shot returns to where it was taken.
+    val developBack = {
+        val toControl = developVm.state.value.let { it.fromShot && it.step == DevelopStep.PICKER }
+        developVm.back()
+        if (toControl) tab = ShootTab.CONTROL
+    }
     // .cube has no registered MIME type, so the picker shows everything; the store checks the files.
     val importLuts = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         developVm.import(context.importSources(uris))
@@ -156,7 +179,7 @@ private fun ShootRoute(
             onSelect = developVm::select,
             onVisible = developVm::visible,
             onCancelDownload = developVm::cancelDownload,
-            onBack = { developVm.back() },
+            onBack = developBack,
             onRefresh = developVm::refresh,
             thumbnail = developVm::thumbnail,
             originalPreview = developVm::originalPreview,
@@ -196,6 +219,8 @@ private fun ShootRoute(
         onSelect = viewModel::select,
         onCapture = viewModel::capture,
         onRefresh = viewModel::refresh,
+        tab = tab,
+        onTab = { tab = it },
         onSettings = { showSettings = true },
         onPresets = { showPresets = true },
         interval = { wide, goTo ->
@@ -237,6 +262,8 @@ private fun developMessageText(): (DevelopMessage) -> String {
             is DevelopMessage.Imported -> importSummaryText(m.summary, resources)
             is DevelopMessage.Exported -> resources.getString(R.string.develop_exported, m.result.displayName)
             is DevelopMessage.RawFallback -> resources.getString(R.string.develop_raw_fallback, m.error.message ?: m.error.javaClass.simpleName)
+            DevelopMessage.ShotNotFound -> resources.getString(R.string.develop_shot_not_found)
+            is DevelopMessage.NewShot -> resources.getString(R.string.develop_new_shot)
         }
     }
 }

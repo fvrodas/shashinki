@@ -76,6 +76,20 @@ class SettingsDialogTest {
     }
 
     @Test
+    fun openingShotsInTheDarkRoomIsChosenFromThreeOptions() {
+        val chosen = mutableListOf<dev.shashinki.app.data.OpenAfterShot>()
+        rule.setContent {
+            ShashinkiTheme {
+                SettingsDialog(Settings(), onKeepScreenOn = {}, onVibrate = {}, onDismiss = {}, onOpenAfterShot = { chosen += it })
+            }
+        }
+        rule.onNodeWithTag("setting-open-after-shot-OFF").performScrollTo().assertIsSelected()
+        rule.onNodeWithTag("setting-open-after-shot-APP").assertIsNotSelected().performClick()
+        rule.onNodeWithTag("setting-open-after-shot-APP_AND_CAMERA").performClick()
+        assertEquals(listOf(dev.shashinki.app.data.OpenAfterShot.APP, dev.shashinki.app.data.OpenAfterShot.APP_AND_CAMERA), chosen)
+    }
+
+    @Test
     fun theDevelopMethodIsChosenFromTwoOptions() {
         val chosen = mutableListOf<DevelopMethod>()
         rule.setContent {

@@ -109,6 +109,19 @@ public class FakeCamera(
     private var swallowData = false // a busy answer was given to a command with a data phase
     private var lastSetRefused = false
 
+    /**
+     * Fires the shutter from the body itself, not over PTP: the file is written and an unsolicited
+     * ObjectAdded is sent, with no CaptureComplete (no capture transaction is open). Returns the new handle.
+     */
+    @Synchronized
+    public fun pressShutter(): Long = newShot().also { emit(Ptp.EC_OBJECT_ADDED, it) }
+
+    private fun newShot(): Long {
+        shots++
+        if (freeImages in 1 until StorageInfo.UNKNOWN_IMAGES) freeImages--
+        return card.add(0x10000L + shots, card.shotFactory(card.fileCount + 1))
+    }
+
     /** Reopens the fake after [close], like plugging the cable back in. */
     @Synchronized
     public fun reconnect() {
@@ -162,9 +175,7 @@ public class FakeCamera(
                 if (c.code != captureOp) return respond(c, Ptp.RC_OPERATION_NOT_SUPPORTED)
                 val fail = synchronized(failCaptures) { failCaptures.removeFirstOrNull() }
                 if (fail != null) return respond(c, fail)
-                shots++
-                if (freeImages in 1 until StorageInfo.UNKNOWN_IMAGES) freeImages--
-                val handle = card.add(0x10000L + shots, card.shotFactory(card.fileCount + 1))
+                val handle = newShot()
                 respond(c, Ptp.RC_OK)
                 emit(Ptp.EC_OBJECT_ADDED, handle)
                 emit(Ptp.EC_CAPTURE_COMPLETE, c.txId.toUInt().toLong())

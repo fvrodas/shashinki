@@ -5,6 +5,8 @@ import dev.shashinki.ptp.nikon.fake.FakeCamera
 import dev.shashinki.ptp.nikon.fake.FakeCard
 import dev.shashinki.ptp.nikon.fake.FakeObject
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
@@ -206,4 +208,17 @@ class CardTest {
         withCard<Unit>(FakeCamera(card().apply { partialObjects = false })) { cam, _ ->
             assertFailsWith<CardException.NotSupported> { cam.readRange(cam.listObjects().first().handle, 0, 10) }
         }
+
+    @Test
+    fun `a shot from the body's shutter button adds a file and an unsolicited ObjectAdded`() = withCard<Unit> { cam, f ->
+        coroutineScope {
+            val added = async { cam.events.first { it.code == Ptp.EC_OBJECT_ADDED } }
+            yield()
+            val handle = f.pressShutter()
+            assertEquals(handle, added.await().params.first())
+            assertTrue(handle in cam.objectHandles())
+            assertEquals(1, f.shots)
+            assertEquals(0, f.count(Ptp.OC_INITIATE_CAPTURE))
+        }
+    }
 }

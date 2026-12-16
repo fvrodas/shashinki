@@ -309,6 +309,15 @@
     <string name="settings_date_stamp_note">Prints the capture date in the corner, like a film camera\'s date back. Shown in the editor and saved in exports.</string>
     <string name="settings_date_stamp_position">Position</string>
     <string name="settings_date_stamp_format">Format</string>
+    <string name="develop_shot_not_found">The new photo didn\'t reach the Dark Room in time. Open it from the grid.</string>
+    <string name="develop_new_shot">New photo on the card</string>
+    <string name="settings_open_after_shot">Open each shot in the Dark Room</string>
+    <string name="settings_open_after_shot_off">Off</string>
+    <string name="settings_open_after_shot_app">App</string>
+    <string name="settings_open_after_shot_both">App + body</string>
+    <string name="settings_open_after_shot_off_note">New shots wait on the card; open them from the Dark Room grid.</string>
+    <string name="settings_open_after_shot_app_note">After a shot with the app\'s shutter button, the Dark Room opens it in the look picker, ready to export. Interval shots don\'t open.</string>
+    <string name="settings_open_after_shot_both_note">Also opens shots taken with the camera\'s own shutter button, when the camera reports them. Interval shots don\'t open.</string>
     <string name="stamp_top_left">Top left</string>
     <string name="stamp_top_right">Top right</string>
     <string name="stamp_bottom_left">Bottom left</string>

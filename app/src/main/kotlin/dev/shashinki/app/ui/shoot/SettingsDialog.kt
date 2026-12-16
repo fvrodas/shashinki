@@ -37,6 +37,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.selectable
 import dev.shashinki.app.data.Settings
 import dev.shashinki.app.data.develop.DateStamp
+import dev.shashinki.app.data.OpenAfterShot
 import dev.shashinki.app.data.develop.StampFormat
 import dev.shashinki.app.data.develop.StampPainter
 import dev.shashinki.app.data.develop.StampPosition
@@ -63,6 +64,7 @@ fun SettingsDialog(
     onLoadDetails: () -> Unit = {},
     onDevelopMethod: (DevelopMethod) -> Unit = {},
     onDateStamp: (DateStamp) -> Unit = {},
+    onOpenAfterShot: (OpenAfterShot) -> Unit = {},
     onDisconnect: () -> Unit = {},
     intervalRunning: Boolean = false,
     intervalDone: Int = 0,
@@ -78,6 +80,8 @@ fun SettingsDialog(
             DevelopMethodRow(settings.developMethod, onDevelopMethod)
             Rule()
             DateStampSection(settings.dateStamp, onDateStamp)
+            Rule()
+            OpenAfterShotRow(settings.openAfterShot, onOpenAfterShot)
             Rule()
             Text(
                 stringResource(R.string.settings_plan_note),
@@ -245,25 +249,75 @@ private val SAMPLE_TIME = LocalDateTime.of(2026, 12, 15, 14, 30)
 /** "Develop NEFs from": the camera preview (fast) or the raw sensor data (slower, more latitude). */
 @Composable
 private fun DevelopMethodRow(current: DevelopMethod, onSelect: (DevelopMethod) -> Unit) {
+    ChoiceRow(
+        title = stringResource(R.string.settings_develop_method),
+        choices = DevelopMethod.entries,
+        current = current,
+        label = { stringResource(if (it == DevelopMethod.PREVIEW) R.string.settings_develop_preview else R.string.settings_develop_raw) },
+        note = stringResource(if (current == DevelopMethod.PREVIEW) R.string.settings_develop_preview_note else R.string.settings_develop_raw_note),
+        tag = { "setting-develop-${it.name}" },
+        onSelect = onSelect,
+    )
+}
+
+/** Which single shots open in the Dark Room's LUT picker (D49). */
+@Composable
+private fun OpenAfterShotRow(current: OpenAfterShot, onSelect: (OpenAfterShot) -> Unit) {
+    ChoiceRow(
+        title = stringResource(R.string.settings_open_after_shot),
+        choices = OpenAfterShot.entries,
+        current = current,
+        label = {
+            stringResource(
+                when (it) {
+                    OpenAfterShot.OFF -> R.string.settings_open_after_shot_off
+                    OpenAfterShot.APP -> R.string.settings_open_after_shot_app
+                    OpenAfterShot.APP_AND_CAMERA -> R.string.settings_open_after_shot_both
+                },
+            )
+        },
+        note = stringResource(
+            when (current) {
+                OpenAfterShot.OFF -> R.string.settings_open_after_shot_off_note
+                OpenAfterShot.APP -> R.string.settings_open_after_shot_app_note
+                OpenAfterShot.APP_AND_CAMERA -> R.string.settings_open_after_shot_both_note
+            },
+        ),
+        tag = { "setting-open-after-shot-${it.name}" },
+        onSelect = onSelect,
+    )
+}
+
+/** A title, a row of exclusive choices drawn as keys, and a note about the current one. */
+@Composable
+private fun <T> ChoiceRow(
+    title: String,
+    choices: List<T>,
+    current: T,
+    label: @Composable (T) -> String,
+    note: String,
+    tag: (T) -> String,
+    onSelect: (T) -> Unit,
+) {
     val c = Shashinki.colors
     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp).selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.settings_develop_method), style = Shashinki.type.md)
+        Text(title, style = Shashinki.type.md)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (method in DevelopMethod.entries) {
-                val selected = method == current
+            for (choice in choices) {
+                val selected = choice == current
                 Box(
                     Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)
                         .background(if (selected) c.fg else c.bg, SquareShape)
                         .border(1.dp, if (selected) c.fg else c.ruleStrong, SquareShape)
-                        .selectable(selected = selected, role = Role.RadioButton) { onSelect(method) }
+                        .selectable(selected = selected, role = Role.RadioButton) { onSelect(choice) }
                         .padding(horizontal = 12.dp, vertical = 8.dp)
-                        .testTag("setting-develop-${method.name}"),
+                        .testTag(tag(choice)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        stringResource(if (method == DevelopMethod.PREVIEW) R.string.settings_develop_preview else R.string.settings_develop_raw).uppercase(),
+                        label(choice).uppercase(),
                         style = Shashinki.type.sm,
                         color = if (selected) c.bg else c.fg,
                         maxLines = 1,
@@ -271,11 +325,7 @@ private fun DevelopMethodRow(current: DevelopMethod, onSelect: (DevelopMethod) -
                 }
             }
         }
-        Text(
-            stringResource(if (current == DevelopMethod.PREVIEW) R.string.settings_develop_preview_note else R.string.settings_develop_raw_note),
-            style = Shashinki.type.sm,
-            color = c.muted,
-        )
+        Text(note, style = Shashinki.type.sm, color = c.muted)
     }
 }
 

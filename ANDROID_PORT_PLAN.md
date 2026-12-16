@@ -485,7 +485,11 @@ class UsbPtpTransport(
 6. Interval 10 × 5 s, turn the screen off after shot 1, stop from the notification after shot 3. Then: 3 taken, cancelled, the session is still usable.
 7. Pull the cable mid-run: the run stops as fatal ("Camera disconnected") with no crash.
 8. Card full / no card: clear messages, and the interval stops.
-9. Restore the original exposure settings.
+9. Open after shot (D49): with **App**, one JPEG and one NEF+JPEG shot from the app each land in the LUT picker on the
+   right file (the pair's JPEG). With **App + body**, a press of the body's shutter button while connected opens too;
+   if the body doesn't fire or sends no ObjectAdded, note it in `docs/PROTOCOL.md` and hide that option. A short burst
+   in continuous mode opens the last frame.
+10. Restore the original exposure settings.
 
 Also test on at least one Samsung device, because aggressive battery management affects foreground services, and one Pixel.
 

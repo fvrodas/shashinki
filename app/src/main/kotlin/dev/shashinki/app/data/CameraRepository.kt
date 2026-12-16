@@ -65,6 +65,20 @@ class CameraRepository @Inject constructor(
     /** Handles of files the camera reports as added to the card (ObjectAdded), e.g. after a shot. */
     val objectsAdded: SharedFlow<Long> = _objectsAdded.asSharedFlow()
 
+    private val _bodyShots = MutableSharedFlow<Long>(extraBufferCapacity = 16)
+
+    /**
+     * Handles of files added while the app wasn't capturing: shots taken with the camera body's
+     * own shutter button (D49). An ObjectAdded during [capture], or within [APP_SHOT_GRACE_MS]
+     * after it, belongs to the app's shot (a NEF+JPEG shot reports its second file late).
+     */
+    val bodyShots: SharedFlow<Long> = _bodyShots.asSharedFlow()
+
+    @Volatile private var appCaptures = 0
+
+    /** [NikonCamera.Config.clock] time until which ObjectAdded still belongs to the last app capture. */
+    @Volatile private var appShotUntilMs = Long.MIN_VALUE
+
     private val lock = Mutex()
     private var camera: NikonCamera? = null
     private var current: AttachedCamera? = null // null while in demo mode
@@ -145,9 +159,14 @@ class CameraRepository @Inject constructor(
         val cam = camera ?: throw PtpTransportException("camera disconnected")
         val exposure = (state.value as? CameraState.Connected)?.exposure
         updateConnected { it.copy(busy = true) }
+        synchronized(this) { appCaptures++ }
         return try {
             guard { cam.capture(exposure?.shutter ?: kotlin.time.Duration.ZERO) }
         } finally {
+            synchronized(this) {
+                appCaptures--
+                appShotUntilMs = config.clock.nowMs() + APP_SHOT_GRACE_MS
+            }
             updateConnected { it.copy(busy = false) }
             if (camera === cam) refreshFrames(cam)
         }
@@ -465,14 +484,18 @@ class CameraRepository @Inject constructor(
 
     /**
      * Re-reads the exposure when the camera reports a changed property (e.g. the mode dial was
-     * turned), and forwards ObjectAdded handles to [objectsAdded].
+     * turned), and forwards ObjectAdded handles to [objectsAdded] (and [bodyShots]).
      */
     @OptIn(FlowPreview::class)
     private fun watchPropertyChanges(cam: NikonCamera): Job = scope.launch {
         launch {
             cam.events
                 .filter { it.code == Ptp.EC_OBJECT_ADDED }
-                .collect { ev -> ev.params.firstOrNull()?.let { _objectsAdded.emit(it) } }
+                .collect { ev ->
+                    val handle = ev.params.firstOrNull() ?: return@collect
+                    _objectsAdded.emit(handle)
+                    if (isBodyShot()) _bodyShots.emit(handle)
+                }
         }
         cam.events
             .filter { it.code == Ptp.EC_DEVICE_PROP_CHANGED }
@@ -488,12 +511,15 @@ class CameraRepository @Inject constructor(
             }
     }
 
+    private fun isBodyShot(): Boolean = synchronized(this) { appCaptures == 0 && config.clock.nowMs() >= appShotUntilMs }
+
     private fun updateConnected(transform: (CameraState.Connected) -> CameraState.Connected) =
         _state.update { if (it is CameraState.Connected) transform(it) else it }
 
     companion object {
         const val DEMO_NAME = "D70 (demo)"
         private const val PROP_CHANGE_DEBOUNCE_MS = 300L
+        const val APP_SHOT_GRACE_MS = 2_000L
         private const val DETAIL_OBJECTS = 5
         private const val PROBE_BYTES = 512L * 1024
         private const val NEF_HEAD = 64L * 1024

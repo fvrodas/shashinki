@@ -35,6 +35,17 @@ enum class DevelopMethod {
     RAW,
 }
 
+/** Which single shots open in the Dark Room's LUT picker as soon as they are on the card. Interval shots never do. */
+enum class OpenAfterShot {
+    OFF,
+
+    /** Shots taken with the app's shutter button. */
+    APP,
+
+    /** Also shots taken with the camera body's shutter button (D49). */
+    APP_AND_CAMERA,
+}
+
 data class Settings(
     /** Keep the display on while the Shoot screen is visible. */
     val keepScreenOn: Boolean = true,
@@ -46,6 +57,8 @@ data class Settings(
     val developMethod: DevelopMethod = DevelopMethod.PREVIEW,
     /** The capture date printed on developed photos. */
     val dateStamp: DateStamp = DateStamp(),
+    /** Open each new single shot in the LUT picker, for a quick export. */
+    val openAfterShot: OpenAfterShot = OpenAfterShot.OFF,
 )
 
 interface SettingsStore {
@@ -60,6 +73,8 @@ interface SettingsStore {
     suspend fun setDevelopMethod(method: DevelopMethod)
 
     suspend fun setDateStamp(stamp: DateStamp)
+
+    suspend fun setOpenAfterShot(value: OpenAfterShot)
 }
 
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
@@ -89,6 +104,7 @@ class DataStoreSettings @Inject constructor(
                     position = p[STAMP_POSITION]?.let { n -> StampPosition.entries.firstOrNull { it.name == n } } ?: defaults.dateStamp.position,
                     format = p[STAMP_FORMAT]?.let(StampFormat::named) ?: defaults.dateStamp.format,
                 ),
+                openAfterShot = p[OPEN_AFTER_SHOT]?.let { n -> OpenAfterShot.entries.firstOrNull { it.name == n } } ?: defaults.openAfterShot,
             )
         }
         .stateIn(scope, SharingStarted.Eagerly, Settings())
@@ -121,7 +137,12 @@ class DataStoreSettings @Inject constructor(
         }
     }
 
+    override suspend fun setOpenAfterShot(value: OpenAfterShot) {
+        store.edit { it[OPEN_AFTER_SHOT] = value.name }
+    }
+
     private companion object {
+        val OPEN_AFTER_SHOT = stringPreferencesKey("open_after_shot")
         val STAMP_ON = booleanPreferencesKey("date_stamp")
         val STAMP_POSITION = stringPreferencesKey("date_stamp_position")
         val STAMP_FORMAT = stringPreferencesKey("date_stamp_format")

@@ -78,6 +78,9 @@ internal class FakeSettingsStore(method: dev.shashinki.app.data.DevelopMethod = 
     override suspend fun setDateStamp(stamp: dev.shashinki.app.data.develop.DateStamp) {
         settings.value = settings.value.copy(dateStamp = stamp)
     }
+    override suspend fun setOpenAfterShot(value: dev.shashinki.app.data.OpenAfterShot) {
+        settings.value = settings.value.copy(openAfterShot = value)
+    }
 }
 
 /** Records exports instead of writing to the gallery. */
@@ -87,6 +90,8 @@ internal class FakeExporter : PhotoExporter {
     val hadLut = java.util.Collections.synchronizedList(mutableListOf<Boolean>())
     val rawCalls = java.util.Collections.synchronizedList(mutableListOf<dev.shashinki.develop.RawSettings>())
     var fail: Exception? = null
+    /** When set, exports wait for it, so tests can act while one runs. */
+    var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
     /** The stamp each export carried. */
     val stamps = java.util.Collections.synchronizedList(mutableListOf<dev.shashinki.app.data.develop.Stamp?>())
     override suspend fun exportRaw(
@@ -115,6 +120,7 @@ internal class FakeExporter : PhotoExporter {
     ): Exported {
         stamps += stamp
         onProgress(0.5f)
+        gate?.await()
         fail?.let { throw it }
         calls += Triple(filename, lutName, strength)
         hadLut += lut != null
@@ -235,6 +241,62 @@ class DevelopViewModelTest {
         assertNull(vm.original)
         assertNull(library.editingKey)
         assertFalse(vm.back())
+    }
+
+    @Test
+    fun `a new shot opens in the picker, and back from there leaves the Dark Room`() = runBlocking<Unit> {
+        photos()
+        val handle = repo.capture().objectHandle!!
+        vm.openCaptured(handle)
+        val s = await { it.step == DevelopStep.PICKER }
+        assertEquals(handle, s.photo?.handle)
+        assertTrue(s.fromShot)
+        // Choosing a look and coming back keeps the flag; Back from the picker clears it.
+        vm.chooseLut(s.luts.first { it.name == "Silver 400" })
+        await { it.step == DevelopStep.EDITOR }
+        vm.back()
+        assertTrue(await { it.step == DevelopStep.PICKER }.fromShot)
+        vm.back()
+        assertFalse(await { it.step == DevelopStep.LIBRARY }.fromShot)
+    }
+
+    @Test
+    fun `a new shot replaces the photo being developed, which isn't flagged as a shot`() = runBlocking<Unit> {
+        openPhoto()
+        assertFalse(vm.state.value.fromShot)
+        vm.chooseLut(vm.state.value.luts.first { it.name == "Silver 400" })
+        await { it.step == DevelopStep.EDITOR }
+        val handle = repo.capture().objectHandle!!
+        vm.openCaptured(handle)
+        val s = await { it.step == DevelopStep.PICKER && it.photo?.handle == handle }
+        assertNull(s.lut)
+    }
+
+    @Test
+    fun `a new shot during an export is only offered`() = runBlocking<Unit> {
+        openPhoto()
+        vm.chooseLut(vm.state.value.luts.first { it.name == "Silver 400" })
+        await { it.step == DevelopStep.EDITOR }
+        exporter.gate = kotlinx.coroutines.CompletableDeferred()
+        vm.export()
+        await { it.exporting != null }
+        val handle = repo.capture().objectHandle!!
+        val message = async(start = CoroutineStart.UNDISPATCHED) { withTimeout(5_000) { vm.messages.first() } }
+        vm.openCaptured(handle)
+        assertEquals(DevelopMessage.NewShot(handle), message.await())
+        assertEquals("DSC_0001.JPG", vm.state.value.photo?.filename)
+        assertEquals(DevelopStep.EDITOR, vm.state.value.step)
+        exporter.gate!!.complete(Unit)
+    }
+
+    @Test
+    fun `the latest of several shots wins`() = runBlocking<Unit> {
+        photos()
+        val first = repo.capture().objectHandle!!
+        val second = repo.capture().objectHandle!!
+        vm.openCaptured(first)
+        vm.openCaptured(second)
+        assertEquals(second, await { it.step == DevelopStep.PICKER }.photo?.handle)
     }
 
     @Test

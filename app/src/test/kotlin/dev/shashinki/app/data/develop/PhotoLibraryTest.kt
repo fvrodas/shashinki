@@ -84,6 +84,47 @@ class PhotoLibraryTest {
     }
 
     @Test
+    fun `a new shot's tile is found once its details are read`() = runBlocking<Unit> {
+        val (_, repo, lib) = setup()
+        lib.ready(3)
+        val handle = repo.capture().objectHandle!!
+        val photo = assertNotNull(lib.awaitPhoto(handle, timeoutMs = 5_000))
+        assertEquals("DSC_0006.JPG", photo.filename)
+        assertTrue(photo.loaded)
+    }
+
+    @Test
+    fun `a NEF+JPEG shot resolves to the pair's JPEG tile, whichever file is reported`() = runBlocking<Unit> {
+        val (fake, _, lib) = setup()
+        lib.ready(3)
+        val files = ArrayDeque(listOf(FakeObject.nef("DSC_0100.NEF", FakeObject.date(100)), FakeObject.jpeg("DSC_0100.JPG", FakeObject.date(100))))
+        fake.card.shotFactory = { files.removeFirst() }
+        val nef = fake.pressShutter()
+        val jpeg = fake.pressShutter()
+        for (h in listOf(nef, jpeg)) {
+            val photo = assertNotNull(lib.awaitPhoto(h, waitForRaw = true, timeoutMs = 5_000))
+            assertEquals("DSC_0100.JPG", photo.filename)
+            assertEquals(nef, photo.rawHandle)
+        }
+    }
+
+    @Test
+    fun `a lone NEF shot is returned after the pair wait`() = runBlocking<Unit> {
+        val (fake, _, lib) = setup()
+        lib.ready(3)
+        fake.card.shotFactory = { FakeObject.nef("DSC_0100.NEF", FakeObject.date(100)) }
+        val photo = assertNotNull(lib.awaitPhoto(fake.pressShutter(), timeoutMs = 5_000, pairMs = 200))
+        assertEquals(ObjectKind.RAW, photo.kind)
+    }
+
+    @Test
+    fun `a shot that never reaches the grid times out`() = runBlocking<Unit> {
+        val (_, _, lib) = setup()
+        lib.ready(3)
+        assertNull(lib.awaitPhoto(0x7777, timeoutMs = 300))
+    }
+
+    @Test
     fun `thumbnails are cached in memory`() = runBlocking<Unit> {
         val (fake, _, lib) = setup()
         val photo = lib.ready().photos.last()

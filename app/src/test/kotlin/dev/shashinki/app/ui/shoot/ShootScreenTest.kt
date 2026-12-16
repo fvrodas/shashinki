@@ -58,7 +58,10 @@ class ShootScreenTest {
 
     private fun show(state: ShootUiState) = rule.setContent {
         ShashinkiTheme {
+            val tab = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(ShootTab.CONTROL) }
             ShootScreen(
+                tab = tab.value,
+                onTab = { tab.value = it },
                 state = state,
                 snackbar = SnackbarHostState(),
                 onStep = { k, d -> calls += "step $k $d" },

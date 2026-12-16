@@ -9,6 +9,9 @@ import dev.shashinki.ptp.nikon.ExposureMode
 import dev.shashinki.ptp.nikon.Kind
 import dev.shashinki.ptp.nikon.fake.FakeCamera
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -234,5 +237,28 @@ class CameraRepositoryTest {
         assertTrue("NEF: none on the card" in repo.cameraDetails()!!)
         fake.card.add(dev.shashinki.ptp.nikon.fake.FakeObject.nef("DSC_0009.NEF", "20260101T120000"))
         assertTrue("  Not a NEF: no TIFF header" in repo.cameraDetails()!!)
+    }
+
+    @Test
+    fun `files added outside an app capture are body shots`() = runBlocking<Unit> {
+        var now = 0L
+        val fake = link.plug()
+        val repo = CameraRepository(link, testCameraConfig.copy(clock = { now }), scope)
+        repo.awaitExposure()
+        val body = mutableListOf<Long>()
+        val all = mutableListOf<Long>()
+        val jobs = listOf(
+            scope.launch(start = CoroutineStart.UNDISPATCHED) { repo.bodyShots.collect { body += it } },
+            scope.launch(start = CoroutineStart.UNDISPATCHED) { repo.objectsAdded.collect { all += it } },
+        )
+        val app = repo.capture().objectHandle!!
+        val late = fake.pressShutter() // inside the grace: the second file of the app's shot
+        withTimeout(5_000) { while (all.size < 2) delay(10) }
+        now += CameraRepository.APP_SHOT_GRACE_MS
+        val pressed = fake.pressShutter()
+        withTimeout(5_000) { while (all.size < 3) delay(10) }
+        assertEquals(listOf(app, late, pressed), all)
+        assertEquals(listOf(pressed), body)
+        jobs.forEach { it.cancel() }
     }
 }

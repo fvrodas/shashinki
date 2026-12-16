@@ -77,25 +77,26 @@ fun ShootScreen(
     onSelect: (Kind, Long) -> Unit,
     onCapture: () -> Unit,
     onRefresh: () -> Unit,
+    tab: ShootTab,
+    onTab: (ShootTab) -> Unit,
     modifier: Modifier = Modifier,
     onSettings: () -> Unit = {},
     onPresets: () -> Unit = {},
     interval: @Composable (wide: Boolean, goTo: (ShootTab) -> Unit) -> Unit = { _, _ -> },
     develop: @Composable (wide: Boolean, contentPadding: PaddingValues, modifier: Modifier) -> Unit = { _, _, _ -> },
 ) {
-    var tab by rememberSaveable { mutableStateOf(ShootTab.CONTROL) }
     var backlight by rememberSaveable { mutableStateOf(false) }
     BoxWithConstraints(modifier.fillMaxSize().background(Shashinki.colors.bg)) {
         val wide = maxWidth >= WIDE && maxWidth > maxHeight
         val body: @Composable (Modifier) -> Unit = { m ->
             Box(m) {
-                TabContent(tab, state, wide, onStep, onSelect, onCapture, onRefresh, onPresets, interval, develop, goTo = { tab = it })
+                TabContent(tab, state, wide, onStep, onSelect, onCapture, onRefresh, onPresets, interval, develop, goTo = onTab)
                 Toast(snackbar, Modifier.align(Alignment.BottomCenter))
             }
         }
         if (wide) {
             Row(Modifier.fillMaxSize()) {
-                Rail(tab, state.intervalRunning, onSelect = { tab = it })
+                Rail(tab, state.intervalRunning, onSelect = onTab)
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     Header(state, compact = true, backlight, { backlight = it }, onSettings, showLcd = tab != ShootTab.DEVELOP)
                     body(Modifier.weight(1f).fillMaxWidth())
@@ -105,7 +106,7 @@ fun ShootScreen(
             Column(Modifier.fillMaxSize().imePadding()) {
                 Header(state, compact = false, backlight, { backlight = it }, onSettings, showLcd = tab != ShootTab.DEVELOP)
                 body(Modifier.weight(1f).fillMaxWidth())
-                TabBar(tab, state.intervalRunning, onSelect = { tab = it })
+                TabBar(tab, state.intervalRunning, onSelect = onTab)
             }
         }
     }

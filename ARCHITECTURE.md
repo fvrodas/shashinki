@@ -317,7 +317,8 @@ ConnectViewModel / ShootViewModel / IntervalViewModel ◄── collect ── r
 - **Demo mode** opens `FakeCamera` through the real `NikonCamera`, so the whole stack above the transport runs unchanged.
   Its card holds rendered photos (`RenderedDemoCamera`), and each demo shot renders a new one.
 - **Card (Develop):** `CameraRepository.listObjects` / `objectInfo` / `thumbnail` / `download` go through `guard {}`, and
-  `objectsAdded` forwards ObjectAdded handles. `PhotoLibrary` (`@Singleton`) lists on connect, progressively (L1):
+  `objectsAdded` forwards ObjectAdded handles; `bodyShots` carries those that arrive outside an app capture and its
+  2 s grace (`APP_SHOT_GRACE_MS`), i.e. shots taken with the body's shutter button (D49). `PhotoLibrary` (`@Singleton`) lists on connect, progressively (L1):
   one GetObjectHandles shows placeholder tiles at once, then a loader reads each ObjectInfo (about 260 ms each on the
   D70 ✅) with the tiles on screen first; details are kept for the session, so a refresh reads only new handles.
   ObjectAdded puts a placeholder at the top at once, keeps thumbnails (~4 MB) and the last 3 originals in memory only, and clears on
@@ -367,7 +368,15 @@ Threading: card reads run on the PTP IO thread like every transaction; decoding 
 - Errors and locks become `UiText` (`describeError`, `describeLock`) and are resolved from `strings.xml` (plan §9.3).
 - **Design** (the `redesign` prototype): dark only, Departure Mono everywhere, hairline rules instead of cards,
   uppercase metadata labels, one accent colour for the shutter, recording and errors (D30).
-- **Tabs:** the Shoot screen has Control, Interval, Log and Dark Room tabs held in `rememberSaveable` state (D31).
+- **Tabs:** the Shoot screen has Control, Interval, Log and Dark Room tabs held in `rememberSaveable` state (D31),
+  hoisted to `ShootRoute` so a new shot can switch to the Dark Room (D49).
+- **Open after shot** (D49, **Settings → Open each shot in the Dark Room**: Off / App / App + body): a confirmed
+  single shot (`ShootViewModel.capture`) and, with App + body, each `CameraRepository.bodyShots` handle go out on
+  `ShootViewModel.openInDarkRoom` (conflated: the latest shot wins). `ShootRoute` switches to the Dark Room tab and
+  calls `DevelopViewModel.openCaptured`, which waits for the tile with `PhotoLibrary.awaitPhoto` (up to 10 s; a NEF
+  waits up to 1.5 s for its JPEG, and so does a JPEG with the raw method) and opens it in the LUT picker. An open photo
+  is replaced, except during an export, when the shot is only offered in a snackbar. Back from that picker returns to
+  Control (`DevelopUiState.fromShot`). Interval shots never open.
   Dark Room is `ShootTab.DEVELOP` / `ui/develop` in the code; tab labels wrap to two lines in the rail if needed.
 - **Dark Room tab:** a grid of the card's photos (thumbnails, `RAW` / `NEF+JPG` badges, newest first). Tapping a JPEG
   downloads it into memory with a progress overlay (Cancel), then opens the photo pane; a lone NEF explains why it
@@ -519,6 +528,7 @@ It implements `Transport` + `EventSource` and emulates a D70 at the container le
 | D42 | The strength slider's preview is the full-strength render drawn over the original at `alpha = strength`; the export applies the same blend per pixel (`LutApplier` strength) | The blend is linear in 8-bit sRGB, so the two agree within one level (tested); the slider never re-renders | Re-rendering on every slider change (janky at 1280 px); a GPU shader (API 33+ or GL plumbing) |
 | D47 (supersedes D40) | A lone NEF is developed from its embedded JPEG preview (full size, 3008×2000, on the D70 ✅), read by byte range with GetPartialObject; the NEF's EXIF is rebuilt into the preview (`NefExif`), keeping the MakerNote | Reuses the whole JPEG pipeline; reads about 1/7 of the file over USB 1.1; no raw decoder needed for full-size exports | Downloading the whole NEF for its preview; a raw decoder first (stage B, after the decision gate) |
 | D48 | Raw development (stage B) is an option next to the preview (D47), chosen in Settings; the decoder and colour pipeline are pure Kotlin in `develop-core`, D70 first (colour matrix from public data, white balance from ColorBalance 0103, centred crop to the preview's size, bilinear demosaicing for export and 2×2 binning for previews) | The user keeps the fast path and opts into latitude; JVM-testable, no NDK, no LGPL obligations (rules 1, 8); a failed decode falls back to the preview | LibRaw through the NDK; raw only; AHD demosaicing now (slower, can follow if bilinear shows artefacts) |
+| D49 | A new single shot can open in the Dark Room's LUT picker (a Settings choice, off by default). App shots are known from `capture()`'s result; body shots are ObjectAdded events outside an app capture and a 2 s grace after it (the grace covers a NEF+JPEG shot's late second file). The tile is found through the library (`awaitPhoto`) rather than built from the handle, and the Shoot tab is hoisted to the route so it can switch tabs | Two taps from shot to export; reuses the progressive listing, pairing and `select` (download, raw method, saved state); interval runs are excluded (card reads are paused, D41) | Downloading the shot as part of the capture (couples capture to Develop, and blocks the session); a "last shot" button only; telling body shots apart by a missing CaptureComplete (not every body sends it for app shots either) |
 
 Add new decisions at the end. Don't rewrite old ones; mark them "superseded by D*n*".
 

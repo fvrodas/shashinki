@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -32,6 +33,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -188,6 +190,27 @@ class PhotoLibrary(
             publish()
         }
         startLoader()
+    }
+
+    /**
+     * The tile for a file the camera just added ([handle] from ObjectAdded), once its details are
+     * read, or `null` after [timeoutMs]. A NEF+JPEG shot reports two files: a lone NEF tile waits up
+     * to [pairMs] for its JPEG (the pair's tile), and so does a JPEG when [waitForRaw] is set, so
+     * that raw development sees the NEF (D49).
+     */
+    suspend fun awaitPhoto(
+        handle: Long,
+        waitForRaw: Boolean = false,
+        timeoutMs: Long = AWAIT_TIMEOUT_MS,
+        pairMs: Long = PAIR_SETTLE_MS,
+    ): CardPhoto? {
+        fun tile(): CardPhoto? = (state.value as? LibraryState.Ready)?.photos
+            ?.firstOrNull { it.loaded && (it.handle == handle || it.rawHandle == handle) }
+        fun paired(p: CardPhoto) = p.kind == ObjectKind.JPEG && p.rawHandle != null
+        val found = withTimeoutOrNull(timeoutMs) { state.first { tile() != null }.let { tile() } } ?: return null
+        val waitPair = !paired(found) && (found.kind == ObjectKind.RAW || waitForRaw)
+        if (!waitPair) return found
+        return withTimeoutOrNull(pairMs) { state.first { tile()?.let(::paired) == true }.let { tile() } } ?: tile() ?: found
     }
 
     /** Tells the library which tiles are on screen, so their details are read first. */
@@ -473,6 +496,12 @@ class PhotoLibrary(
 
         /** Originals kept in memory (~3 MB each from a D70). */
         const val ORIGINALS = 3
+
+        /** How long a new shot may take to reach the grid (its ObjectInfo is read first). */
+        const val AWAIT_TIMEOUT_MS = 10_000L
+
+        /** How long a new shot's tile waits for the other half of a NEF+JPEG pair. */
+        const val PAIR_SETTLE_MS = 1_500L
 
         /** A NEF's first read: its IFDs and EXIF sit in the first 35 KB on the D70 ✅. */
         private const val NEF_HEAD = 64L * 1024

@@ -651,3 +651,16 @@ All decoding lives in `develop-core` (pure Kotlin, JVM tests). Memory, at full s
 |---|---|---|---|
 | D47 (supersedes D40) | A lone NEF is developed from its embedded JPEG preview, read by byte range with GetPartialObject; the NEF's EXIF is rebuilt for the export | Reuses the JPEG pipeline; reads only the preview over the slow USB link | Downloading the whole NEF to get the preview |
 | D48 (stage B only) | Raw decoding in pure Kotlin in `develop-core`, D70 first | JVM-testable, no NDK, no LGPL obligations, fits rules 1 and 8 | LibRaw through the NDK (native code, about 1–2 MB per ABI, LGPL-2.1/CDDL); converting NEF to DNG for Android's decoder (as much work, with less control) |
+
+## 8. Open after shot (D49)
+
+A Settings choice, **Open each shot in the Dark Room** (Off / App / App + body, off by default): a new single shot
+switches to the Dark Room and opens in the LUT picker, ready to export in two taps. Interval shots never open.
+
+- [x] `Settings.openAfterShot` (DataStore `open_after_shot`) and its chooser in the Settings sheet.
+- [x] `CameraRepository.bodyShots`: ObjectAdded outside an app capture and its 2 s grace; `FakeCamera.pressShutter()`.
+- [x] `PhotoLibrary.awaitPhoto`: the tile for a handle, waiting briefly for the other half of a NEF+JPEG pair.
+- [x] `ShootViewModel.openInDarkRoom`, `DevelopViewModel.openCaptured` (replaces the open photo, except during an
+  export), `fromShot` (Back from the picker returns to Control); the Shoot tab hoisted to `ShootRoute`.
+- [ ] Hardware (plan §10.3 step 9): app shots (JPEG, NEF+JPEG) and body-button shots on the D70.
+
